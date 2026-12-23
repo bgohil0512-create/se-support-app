@@ -68,65 +68,78 @@ async function callAPI(payload) {
   return await res.json();
 }
 
-// --- MOBILE BACK BUTTON SUPPORT (STRICT EXIT CONFIRMATION) ---
+// --- MOBILE BACK BUTTON SUPPORT (CLEAN & FIXED) ---
 let allowAppExit = false;
 
 function lockHomeState() {
-  // History ma safe state mukva mate
-  history.replaceState({ section: "root" }, "", "#app");
-  history.pushState({ section: "home" }, "", "#home");
+  // Ek j var home state set thashe, varamvar history bharashe nahi
+  if (!history.state || history.state.section !== "home") {
+    history.replaceState({ section: "home" }, "", "#home");
+  }
 }
 
 function pushNavState(sectionName) {
   history.pushState({ section: sectionName }, "", "#" + sectionName);
 }
 
-// Page load thay ane user screen par click kare etle history lock karvi
-document.addEventListener("click", function initHistoryOnce() {
-  if (!allowAppExit && (!history.state || history.state.section === "root")) {
-    lockHomeState();
-  }
-}, { once: false });
+// Helper: Currently kai screen khulli chhe te check karva
+function isVisible(id) {
+  const el = document.getElementById(id);
+  return el && el.style.display === "flex";
+}
 
-window.addEventListener("popstate", function() {
+window.addEventListener("popstate", function () {
   if (allowAppExit) return;
 
-  const targetDetail = document.getElementById("target-detail-section").style.display === "flex";
-  const npoSec = document.getElementById("npo-section").style.display === "flex";
-  const homeSec = document.getElementById("home-section").style.display === "flex";
-  const loginSec = document.getElementById("login-section").style.display === "flex";
-  const modalOpen = document.getElementById("customModal").style.display === "flex";
-
-  // 1. Jo popup khullu hoy to back dabavta popup bandh thay
-  if (modalOpen) {
+  // 1. Jo koi popup khullu hoy to back dabavta popup bandh thay
+  if (isVisible("customModal")) {
     closePopup();
-    history.pushState({ section: "home" }, "", "#home");
+    history.pushState({ section: "active" }, "", "#active");
     return;
   }
 
-  // 2. Target ni andar thi back dabavta Target Menu par aave
-  if (targetDetail || npoSec) {
+  // 2. Jo Target Detail athva NPO khullu hoy -> pacha Target Menu par jao
+  if (isVisible("target-detail-section") || isVisible("npo-section")) {
     hideAll();
     document.getElementById("target-menu-section").style.display = "flex";
-    pushNavState("target-menu");
-  } 
-  // 3. Bija koi pan module mathi back dabavta Home par aave
-  else if (!homeSec && !loginSec) {
+    return;
+  }
+
+  // 3. Jo koi biju module (Activation, Stock, Suggested, Upgrade, Target Menu) khullu hoy -> Home par jao
+  const isModuleOpen =
+    isVisible("suggested-section") ||
+    isVisible("report-section") ||
+    isVisible("dealer-section") ||
+    isVisible("model-section") ||
+    isVisible("upgrade-section") ||
+    isVisible("target-menu-section");
+
+  if (isModuleOpen) {
     hideAll();
     document.getElementById("home-section").style.display = "flex";
+    history.replaceState({ section: "home" }, "", "#home");
+    return;
+  }
+
+  // 4. Jo sachche j HOME SCREEN khulli hoy -> to j Exit Confirmation popup batavo
+  if (isVisible("home-section")) {
     history.pushState({ section: "home" }, "", "#home");
-  } 
-  // 4. Home Page par Back dabavta Exit Confirmation Popup aave
-  else if (homeSec) {
-    history.pushState({ section: "home" }, "", "#home");
-    openConfirmPopup("Exit App?", "Are you sure you want to close this app?", function() {
+    openConfirmPopup("Exit App?", "Are you sure you want to close this app?", function () {
       allowAppExit = true;
-      history.go(-2);
-      setTimeout(() => { window.close(); }, 150);
+      closePopup();
+      // Jetli history length hoy tetli badhi back kari ne sidha app mathi bahar niklo
+      const stepsBack = -(window.history.length - 1);
+      if (stepsBack < 0) {
+        window.history.go(stepsBack);
+      } else {
+        window.history.back();
+      }
+      setTimeout(() => {
+        window.close();
+      }, 100);
     });
   }
 });
-
 // Home page માટે હિસ્ટ્રીમાં એક બેઝ સ્ટેટ મૂકી દઈએ
 function lockHomeState() {
   history.pushState({ section: "home" }, "", "#home");
