@@ -68,12 +68,21 @@ async function callAPI(payload) {
   return await res.json();
 }
 
-// --- MOBILE BACK BUTTON SUPPORT ---
+// --- MOBILE BACK BUTTON SUPPORT (WITH EXIT CONFIRMATION) ---
+let allowAppExit = false;
+
 function pushNavState(sectionName) {
   history.pushState({ section: sectionName }, "", "#" + sectionName);
 }
 
+// Home page માટે હિસ્ટ્રીમાં એક બેઝ સ્ટેટ મૂકી દઈએ
+function lockHomeState() {
+  history.pushState({ section: "home" }, "", "#home");
+}
+
 window.addEventListener("popstate", function() {
+  if (allowAppExit) return;
+
   const targetDetail = document.getElementById("target-detail-section").style.display === "flex";
   const npoSec = document.getElementById("npo-section").style.display === "flex";
   const homeSec = document.getElementById("home-section").style.display === "flex";
@@ -85,6 +94,16 @@ window.addEventListener("popstate", function() {
   } else if (!homeSec && !loginSec) {
     hideAll();
     document.getElementById("home-section").style.display = "flex";
+    lockHomeState();
+  } else if (homeSec) {
+    // Home Page પર Back દબાય ત્યારે Exit પોપઅપ બતાવો
+    lockHomeState();
+    openConfirmPopup("Exit App?", "Are you sure you want to close this app?", function() {
+      allowAppExit = true;
+      window.close();
+      // જો બ્રાઉઝર window.close() બ્લોક કરે, તો 2 સ્ટેપ પાછળ જઈને બહાર નીકળી જશે
+      history.go(-2);
+    });
   }
 });
 
@@ -121,7 +140,9 @@ function showLogin() {
 function showHome() {
   hideAll();
   document.getElementById("home-section").style.display = "flex";
+  lockHomeState();
 }
+
 function hideAll() {
   [
     "login-section", "home-section", "suggested-section", "report-section",
