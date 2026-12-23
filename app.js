@@ -68,12 +68,64 @@ async function callAPI(payload) {
   return await res.json();
 }
 
-// --- MOBILE BACK BUTTON SUPPORT (WITH EXIT CONFIRMATION) ---
+// --- MOBILE BACK BUTTON SUPPORT (STRICT EXIT CONFIRMATION) ---
 let allowAppExit = false;
+
+function lockHomeState() {
+  // History ma safe state mukva mate
+  history.replaceState({ section: "root" }, "", "#app");
+  history.pushState({ section: "home" }, "", "#home");
+}
 
 function pushNavState(sectionName) {
   history.pushState({ section: sectionName }, "", "#" + sectionName);
 }
+
+// Page load thay ane user screen par click kare etle history lock karvi
+document.addEventListener("click", function initHistoryOnce() {
+  if (!allowAppExit && (!history.state || history.state.section === "root")) {
+    lockHomeState();
+  }
+}, { once: false });
+
+window.addEventListener("popstate", function() {
+  if (allowAppExit) return;
+
+  const targetDetail = document.getElementById("target-detail-section").style.display === "flex";
+  const npoSec = document.getElementById("npo-section").style.display === "flex";
+  const homeSec = document.getElementById("home-section").style.display === "flex";
+  const loginSec = document.getElementById("login-section").style.display === "flex";
+  const modalOpen = document.getElementById("customModal").style.display === "flex";
+
+  // 1. Jo popup khullu hoy to back dabavta popup bandh thay
+  if (modalOpen) {
+    closePopup();
+    history.pushState({ section: "home" }, "", "#home");
+    return;
+  }
+
+  // 2. Target ni andar thi back dabavta Target Menu par aave
+  if (targetDetail || npoSec) {
+    hideAll();
+    document.getElementById("target-menu-section").style.display = "flex";
+    pushNavState("target-menu");
+  } 
+  // 3. Bija koi pan module mathi back dabavta Home par aave
+  else if (!homeSec && !loginSec) {
+    hideAll();
+    document.getElementById("home-section").style.display = "flex";
+    history.pushState({ section: "home" }, "", "#home");
+  } 
+  // 4. Home Page par Back dabavta Exit Confirmation Popup aave
+  else if (homeSec) {
+    history.pushState({ section: "home" }, "", "#home");
+    openConfirmPopup("Exit App?", "Are you sure you want to close this app?", function() {
+      allowAppExit = true;
+      history.go(-2);
+      setTimeout(() => { window.close(); }, 150);
+    });
+  }
+});
 
 // Home page માટે હિસ્ટ્રીમાં એક બેઝ સ્ટેટ મૂકી દઈએ
 function lockHomeState() {
