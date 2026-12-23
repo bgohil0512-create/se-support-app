@@ -1,5 +1,5 @@
 // ==========================================
-// TSE SUPPORT APP - CLIENT LOGIC, SMART SYNC & BACK BUTTON FIX
+// TSE SUPPORT APP - COMPLETE FINAL APP.JS
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycby0ARNN_MgSL7IgeNuVsROQP1BD-6S1CbnctXiJC-HbQQCTdUpoaIOujQTy3wW5m8vxPw/exec";
 
@@ -17,6 +17,8 @@ let currentSuggList = [];
 let filteredActData = [], actPage = 1, actPerPage = 50;
 let filteredUpData = [], upPage = 1, upPerPage = 50;
 let debounceTimer = null;
+let currentScreen = "home";
+let allowAppExit = false;
 
 // --- INDEXED DB (FOR LARGE DATA STORAGE) ---
 const DB_NAME = "TSE_APP_DB", STORE_NAME = "cache";
@@ -68,112 +70,58 @@ async function callAPI(payload) {
   return await res.json();
 }
 
-// --- MOBILE BACK BUTTON SUPPORT (CLEAN & FIXED) ---
-let allowAppExit = false;
+// --- MOBILE BACK BUTTON & EXIT CONFIRMATION ---
+function pushNavState(sectionName) {
+  currentScreen = sectionName;
+  history.pushState({ screen: sectionName }, "", "#" + sectionName);
+}
 
 function lockHomeState() {
-  // Ek j var home state set thashe, varamvar history bharashe nahi
-  if (!history.state || history.state.section !== "home") {
-    history.replaceState({ section: "home" }, "", "#home");
-  }
-}
-
-function pushNavState(sectionName) {
-  history.pushState({ section: sectionName }, "", "#" + sectionName);
-}
-
-// Helper: Currently kai screen khulli chhe te check karva
-function isVisible(id) {
-  const el = document.getElementById(id);
-  return el && el.style.display === "flex";
+  currentScreen = "home";
+  history.replaceState({ screen: "home" }, "", "#home");
 }
 
 window.addEventListener("popstate", function () {
   if (allowAppExit) return;
 
-  // 1. Jo koi popup khullu hoy to back dabavta popup bandh thay
-  if (isVisible("customModal")) {
+  // 1. Jo popup khullu hoy -> popup bandh karo
+  if (document.getElementById("customModal").style.display === "flex") {
     closePopup();
-    history.pushState({ section: "active" }, "", "#active");
+    history.pushState({ screen: currentScreen }, "", "#" + currentScreen);
     return;
   }
 
-  // 2. Jo Target Detail athva NPO khullu hoy -> pacha Target Menu par jao
-  if (isVisible("target-detail-section") || isVisible("npo-section")) {
+  // 2. Target Detail / NPO mathi Back -> Target Menu
+  if (currentScreen === "target-detail" || currentScreen === "npo") {
     hideAll();
+    currentScreen = "target-menu";
     document.getElementById("target-menu-section").style.display = "flex";
     return;
   }
 
-  // 3. Jo koi biju module (Activation, Stock, Suggested, Upgrade, Target Menu) khullu hoy -> Home par jao
-  const isModuleOpen =
-    isVisible("suggested-section") ||
-    isVisible("report-section") ||
-    isVisible("dealer-section") ||
-    isVisible("model-section") ||
-    isVisible("upgrade-section") ||
-    isVisible("target-menu-section");
-
-  if (isModuleOpen) {
+  // 3. Bija koi pan module mathi Back -> Home Page
+  if (currentScreen !== "home" && currentScreen !== "login") {
     hideAll();
+    currentScreen = "home";
     document.getElementById("home-section").style.display = "flex";
-    history.replaceState({ section: "home" }, "", "#home");
     return;
   }
 
-  // 4. Jo sachche j HOME SCREEN khulli hoy -> to j Exit Confirmation popup batavo
-  if (isVisible("home-section")) {
-    history.pushState({ section: "home" }, "", "#home");
+  // 4. Home Page par Back -> Exit Confirmation Popup
+  if (currentScreen === "home") {
+    history.pushState({ screen: "home" }, "", "#home");
     openConfirmPopup("Exit App?", "Are you sure you want to close this app?", function () {
       allowAppExit = true;
       closePopup();
-      // Jetli history length hoy tetli badhi back kari ne sidha app mathi bahar niklo
-      const stepsBack = -(window.history.length - 1);
-      if (stepsBack < 0) {
-        window.history.go(stepsBack);
-      } else {
-        window.history.back();
-      }
-      setTimeout(() => {
-        window.close();
-      }, 100);
-    });
-  }
-});
-// Home page માટે હિસ્ટ્રીમાં એક બેઝ સ્ટેટ મૂકી દઈએ
-function lockHomeState() {
-  history.pushState({ section: "home" }, "", "#home");
-}
-
-window.addEventListener("popstate", function() {
-  if (allowAppExit) return;
-
-  const targetDetail = document.getElementById("target-detail-section").style.display === "flex";
-  const npoSec = document.getElementById("npo-section").style.display === "flex";
-  const homeSec = document.getElementById("home-section").style.display === "flex";
-  const loginSec = document.getElementById("login-section").style.display === "flex";
-
-  if (targetDetail || npoSec) {
-    hideAll();
-    document.getElementById("target-menu-section").style.display = "flex";
-  } else if (!homeSec && !loginSec) {
-    hideAll();
-    document.getElementById("home-section").style.display = "flex";
-    lockHomeState();
-  } else if (homeSec) {
-    // Home Page પર Back દબાય ત્યારે Exit પોપઅપ બતાવો
-    lockHomeState();
-    openConfirmPopup("Exit App?", "Are you sure you want to close this app?", function() {
-      allowAppExit = true;
       window.close();
-      // જો બ્રાઉઝર window.close() બ્લોક કરે, તો 2 સ્ટેપ પાછળ જઈને બહાર નીકળી જશે
-      history.go(-2);
+      // Fallback if browser blocks window.close()
+      location.replace("about:blank");
     });
   }
 });
 
 // --- INIT ---
-window.onload = async function() {
+window.onload = async function () {
   const user = getSavedUser();
   if (!user) {
     showLogin();
@@ -200,8 +148,10 @@ window.onload = async function() {
 
 function showLogin() {
   hideAll();
+  currentScreen = "login";
   document.getElementById("login-section").style.display = "flex";
 }
+
 function showHome() {
   hideAll();
   document.getElementById("home-section").style.display = "flex";
@@ -434,11 +384,18 @@ function checkAndGo(btnName, cb) {
   cb();
 }
 
-function goBackToHome() { showHome(); }
+function goBackToHome() {
+  hideAll();
+  currentScreen = "home";
+  document.getElementById("home-section").style.display = "flex";
+}
+
 function goBackToTargetMenu() {
   hideAll();
+  currentScreen = "target-menu";
   document.getElementById("target-menu-section").style.display = "flex";
 }
+
 function updateFooter() {
   const txt = APP.lastUpdate || "Not Synced";
   document.getElementById("footer-update").innerHTML = `<span class="material-icons" style="font-size:13px;">update</span> Last Update: ${txt}`;
@@ -517,8 +474,8 @@ function applyActFilters() {
   let temp = APP.raw.activation.rows;
   if (sVal && eVal) {
     if (sVal > eVal) { openPopup("Error", "Start Date moti chhe End Date karta."); return; }
-    const start = new Date(sVal).setHours(0,0,0,0);
-    const end = new Date(eVal).setHours(23,59,59,999);
+    const start = new Date(sVal).setHours(0, 0, 0, 0);
+    const end = new Date(eVal).setHours(23, 59, 59, 999);
     temp = temp.filter(r => r[4] >= start && r[4] <= end);
   }
   if (q) {
@@ -552,12 +509,14 @@ function changeActPage(dir) {
   renderActTable();
   document.querySelector("#report-section .table-wrapper").scrollTop = 0;
 }
+
 function updateActPagination() {
   const total = Math.ceil(filteredActData.length / actPerPage) || 1;
   document.getElementById("actPageInfo").innerText = `Page ${actPage} / ${total}`;
   document.getElementById("actPrevBtn").disabled = actPage === 1;
   document.getElementById("actNextBtn").disabled = actPage === total;
 }
+
 function resetActInputs() {
   document.getElementById("startDate").value = "";
   document.getElementById("endDate").value = "";
@@ -579,6 +538,7 @@ function openDealerSection() {
   document.getElementById("dealerList").innerHTML = dealers.map(d => `<option value="${d}">`).join("");
   resetDealerInputs();
 }
+
 function filterDealerTable() {
   const d = document.getElementById("dealerInput").value.trim();
   const tbody = document.getElementById("dealerTableBody");
@@ -589,6 +549,7 @@ function filterDealerTable() {
   if (!rows.length) { tbody.innerHTML = emptyHTML("No Stock / Invalid Dealer"); return; }
   tbody.innerHTML = rows.map(r => `<tr><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("");
 }
+
 function resetDealerInputs() {
   document.getElementById("dealerInput").value = "";
   document.getElementById("dealerTableBody").innerHTML = startHTML("Type to Search Dealer");
@@ -604,6 +565,7 @@ function openModelSection() {
   document.getElementById("modelList").innerHTML = models.map(m => `<option value="${m}">`).join("");
   resetModelInputs();
 }
+
 function filterModelTable() {
   const m = document.getElementById("modelInput").value.trim();
   const tbody = document.getElementById("modelTableBody");
@@ -612,6 +574,7 @@ function filterModelTable() {
   if (!rows.length) { tbody.innerHTML = emptyHTML("No Stock"); return; }
   tbody.innerHTML = rows.map(r => `<tr><td>${r[3]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
 }
+
 function resetModelInputs() {
   document.getElementById("modelInput").value = "";
   document.getElementById("modelTableBody").innerHTML = startHTML("Search Model");
@@ -628,7 +591,9 @@ function openUpgradeSection() {
   document.getElementById("upHeaderInputs").innerHTML = mapIdx.map((_, i) => `<th><input list="${lists[i]}" id="${ids[i]}" placeholder="Search..." oninput="debouncedUpFilter()" autocomplete="off"></th>`).join("");
   resetUpgradeInputs();
 }
+
 function debouncedUpFilter() { clearTimeout(debounceTimer); debounceTimer = setTimeout(applyUpgradeFilters, 250); }
+
 function applyUpgradeFilters() {
   const vA = document.getElementById("upSearchA").value.toLowerCase();
   const vB = document.getElementById("upSearchB").value.toLowerCase();
@@ -643,6 +608,7 @@ function applyUpgradeFilters() {
   upPage = 1;
   renderUpgradeTable();
 }
+
 function populateUpgradeLists(rows) {
   const sets = [new Set(), new Set(), new Set(), new Set()];
   rows.forEach(r => { for (let i = 0; i < 4; i++) if (r[i]) sets[i].add(r[i]); });
@@ -650,6 +616,7 @@ function populateUpgradeLists(rows) {
     document.getElementById(id).innerHTML = Array.from(sets[i]).sort().slice(0, 400).map(v => `<option value="${v}">`).join("");
   });
 }
+
 function renderUpgradeTable() {
   const tbody = document.getElementById("upgradeTableBody");
   if (!filteredUpData.length) {
@@ -665,11 +632,13 @@ function renderUpgradeTable() {
   document.getElementById("prevBtn").disabled = upPage === 1;
   document.getElementById("nextBtn").disabled = upPage === total;
 }
+
 function changeUpgradePage(dir) {
   upPage += dir;
   renderUpgradeTable();
   document.querySelector("#upgrade-section .table-wrapper").scrollTop = 0;
 }
+
 function resetUpgradeInputs() {
   ["upSearchA", "upSearchB", "upSearchC", "upSearchD"].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = "";
@@ -693,12 +662,13 @@ function openTargetMenu() {
     const btn = document.createElement("button");
     btn.className = "menu-card";
     const icon = idx === 0 ? "pie_chart" : (idx === 1 ? "campaign" : "show_chart");
-    btn.innerHTML = `<span class="material-icons">${icon}</span><span class="label">${name || "Report " + (idx+1)}</span>`;
+    btn.innerHTML = `<span class="material-icons">${icon}</span><span class="label">${name || "Report " + (idx + 1)}</span>`;
     const action = idx === 0 ? () => openTargetDetail(name) : (idx === 1 ? openNpoSection : () => openPopup(name, "Feature Coming Soon"));
     btn.onclick = () => checkAndGo(name, action);
     container.appendChild(btn);
   });
 }
+
 function openTargetDetail(title) {
   hideAll();
   pushNavState("target-detail");
@@ -709,6 +679,7 @@ function openTargetDetail(title) {
   document.getElementById("tgtList").innerHTML = APP.raw.target.data.map(r => `<option value="${r.key}">`).join("");
   resetTargetSearch();
 }
+
 function filterTargetTable() {
   const val = document.getElementById("tgtInput").value;
   const tbody = document.getElementById("targetTableBody");
@@ -719,6 +690,7 @@ function filterTargetTable() {
     `<tr><td style="background:#f8fafc; font-weight:600; color:#475569;">${l.label}</td><td style="font-weight:700; color:#2563eb;">${rec.cols[l.colIdx]}</td></tr>`
   ).join("");
 }
+
 function resetTargetSearch() {
   document.getElementById("tgtInput").value = "";
   document.getElementById("targetTableBody").innerHTML = startHTML("Select Name from List");
@@ -731,6 +703,7 @@ function openNpoSection() {
   document.getElementById("npoList").innerHTML = APP.raw.npo.data.map(r => `<option value="${r.key}">`).join("");
   resetNpoSearch();
 }
+
 function filterNpoTable() {
   const val = document.getElementById("npoInput").value;
   const tbody = document.getElementById("npoTableBody");
@@ -741,6 +714,7 @@ function filterNpoTable() {
     `<tr><td style="background:#f8fafc; font-weight:600; color:#475569;">${h}</td><td style="font-weight:700; color:#2563eb;">${rec.row[i] || "-"}</td></tr>` : ""
   ).join("");
 }
+
 function resetNpoSearch() {
   document.getElementById("npoInput").value = "";
   document.getElementById("npoTableBody").innerHTML = startHTML("Select NPO from List");
