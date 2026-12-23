@@ -1,5 +1,5 @@
 // ==========================================
-// TSE SUPPORT APP - CLIENT LOGIC & SMART SYNC
+// TSE SUPPORT APP - CLIENT LOGIC, SMART SYNC & BACK BUTTON FIX
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycby0ARNN_MgSL7IgeNuVsROQP1BD-6S1CbnctXiJC-HbQQCTdUpoaIOujQTy3wW5m8vxPw/exec";
 
@@ -68,6 +68,26 @@ async function callAPI(payload) {
   return await res.json();
 }
 
+// --- MOBILE BACK BUTTON SUPPORT ---
+function pushNavState(sectionName) {
+  history.pushState({ section: sectionName }, "", "#" + sectionName);
+}
+
+window.addEventListener("popstate", function() {
+  const targetDetail = document.getElementById("target-detail-section").style.display === "flex";
+  const npoSec = document.getElementById("npo-section").style.display === "flex";
+  const homeSec = document.getElementById("home-section").style.display === "flex";
+  const loginSec = document.getElementById("login-section").style.display === "flex";
+
+  if (targetDetail || npoSec) {
+    hideAll();
+    document.getElementById("target-menu-section").style.display = "flex";
+  } else if (!homeSec && !loginSec) {
+    hideAll();
+    document.getElementById("home-section").style.display = "flex";
+  }
+});
+
 // --- INIT ---
 window.onload = async function() {
   const user = getSavedUser();
@@ -76,7 +96,6 @@ window.onload = async function() {
     return;
   }
 
-  // Load cached data from IndexedDB first for instant boot
   const cached = await dbGet("app_data");
   if (cached) {
     APP = cached;
@@ -88,7 +107,6 @@ window.onload = async function() {
   document.getElementById("user-greeting").innerText = "Welcome, " + (user.userName || user.userId);
   showHome();
 
-  // Smart auto-sync with smooth animation
   if (navigator.onLine) {
     smartSync(false);
   } else if (!cached) {
@@ -191,7 +209,6 @@ async function smartSync(forceDownload = false) {
         return;
       }
 
-      // Download full raw data
       document.getElementById("sync-status-title").innerText = "New Data Found!";
       document.getElementById("sync-status-sub").innerText = "Downloading latest updates...";
 
@@ -226,7 +243,7 @@ async function smartSync(forceDownload = false) {
   }
 }
 
-// --- CLIENT-SIDE SUGGESTED ORDER CALCULATION (ULTRA FAST) ---
+// --- CLIENT-SIDE SUGGESTED ORDER CALCULATION ---
 function computeSuggestedOrders(raw) {
   if (!raw || !raw.activation || !raw.stock) return [];
 
@@ -239,7 +256,6 @@ function computeSuggestedOrders(raw) {
   const salesMap = {};
   const dealerNameMap = {};
 
-  // activation row: [colA, fDate, colX(DealerName), colAG(Model), rawDate, colW(DealerCode)]
   raw.activation.rows.forEach(r => {
     const rDate = r[4];
     const code = String(r[5] || "").trim();
@@ -252,7 +268,6 @@ function computeSuggestedOrders(raw) {
     }
   });
 
-  // stock row: [dCode, dName, qty, model]
   const stockMap = {};
   raw.stock.rows.forEach(s => {
     const code = s[0], dName = s[1], qty = Number(s[2]) || 0, model = s[3];
@@ -346,6 +361,7 @@ function updateFooter() {
 // --- 1. SUGGESTED ORDER + COPY BUTTON ---
 function openSuggestedSection() {
   hideAll();
+  pushNavState("suggested");
   document.getElementById("suggested-section").style.display = "flex";
   const dealers = Array.from(new Set(APP.suggested.map(r => r.dealer))).sort();
   document.getElementById("suggDealerList").innerHTML = dealers.map(d => `<option value="${d}">`).join("");
@@ -398,9 +414,10 @@ function resetSuggestedInputs() {
   document.getElementById("suggTableBody").innerHTML = startHTML("Select a Dealer");
 }
 
-// --- 2. ACTIVATION REPORT (BUG FIXED: colAG) ---
+// --- 2. ACTIVATION REPORT ---
 function openReportSection() {
   hideAll();
+  pushNavState("activation");
   document.getElementById("report-section").style.display = "flex";
   renderHeaders("actTable", APP.raw.activation.headers);
   resetActInputs();
@@ -469,6 +486,7 @@ function resetActInputs() {
 // --- 3. DEALER STOCK ---
 function openDealerSection() {
   hideAll();
+  pushNavState("dealer");
   document.getElementById("dealer-section").style.display = "flex";
   renderHeaders("dealerTable", APP.raw.stock.headers.dealer);
   const dealers = Array.from(new Set(APP.raw.stock.rows.map(s => s[1]).filter(Boolean))).sort();
@@ -493,6 +511,7 @@ function resetDealerInputs() {
 // --- 4. MODEL STOCK ---
 function openModelSection() {
   hideAll();
+  pushNavState("model");
   document.getElementById("model-section").style.display = "flex";
   renderHeaders("modelTable", APP.raw.stock.headers.model);
   const models = Array.from(new Set(APP.raw.stock.rows.map(s => s[3]).filter(Boolean))).sort();
@@ -515,6 +534,7 @@ function resetModelInputs() {
 // --- 5. UPGRADE MODELS ---
 function openUpgradeSection() {
   hideAll();
+  pushNavState("upgrade");
   document.getElementById("upgrade-section").style.display = "flex";
   const h = APP.raw.upgrade.headers;
   const mapIdx = [3, 0, 1, 2], ids = ["upSearchD", "upSearchA", "upSearchB", "upSearchC"], lists = ["listD", "listA", "listB", "listC"];
@@ -577,6 +597,7 @@ function resetUpgradeInputs() {
 // --- 6. TARGET & NPO ---
 function openTargetMenu() {
   hideAll();
+  pushNavState("target-menu");
   document.getElementById("target-menu-section").style.display = "flex";
   const container = document.getElementById("target-btn-container");
   container.innerHTML = "";
@@ -594,6 +615,7 @@ function openTargetMenu() {
 }
 function openTargetDetail(title) {
   hideAll();
+  pushNavState("target-detail");
   document.getElementById("target-detail-section").style.display = "flex";
   document.getElementById("tgt-header-title").innerText = title || "Detail Report";
   const th = document.querySelector("#targetTable thead th:first-child");
@@ -618,6 +640,7 @@ function resetTargetSearch() {
 
 function openNpoSection() {
   hideAll();
+  pushNavState("npo");
   document.getElementById("npo-section").style.display = "flex";
   document.getElementById("npoList").innerHTML = APP.raw.npo.data.map(r => `<option value="${r.key}">`).join("");
   resetNpoSearch();
