@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#2563eb">
+  <title>TSE Support App</title>
+  <link rel="manifest" href="manifest.json">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- SMART SYNC OVERLAY -->
+  <div id="sync-overlay">
+    <div class="pulse-ring">
+      <span class="material-icons">sync</span>
+    </div>
+    <div id="sync-status-title">Checking Server...</div>
+    <div id="sync-status-sub">Please wait a moment</div>
+  </div>
+
+  <!-- LOGIN SECTION (DEVICE LOCK) -->
+  <div id="login-section">
+    <div class="login-card">
+      <span class="material-icons logo-icon">verified_user</span>
+      <h1>TSE Support App</h1>
+      <p>Sign in with your authorized User ID & PIN</p>
+      <input type="text" id="loginUserId" class="login-input" placeholder="User ID / Mobile Number" autocomplete="off">
+      <input type="password" id="loginPin" class="login-input" placeholder="Enter PIN" autocomplete="off">
+      <button class="login-btn" onclick="doLogin()">Login & Verify Device</button>
+      <div class="login-note">1 User ID is locked to 1 mobile device for security.</div>
+    </div>
+  </div>
+
+  <!-- HOME SECTION -->
+  <div id="home-section">
+    <div class="app-header">
+      <div>
+        <h1>TSE Support App</h1>
+        <div class="subtitle" id="user-greeting">Management Dashboard</div>
+      </div>
+      <button class="logout-btn" onclick="confirmLogout()">
+        <span class="material-icons" style="font-size:16px;">logout</span> Logout
+      </button>
+    </div>
+
+    <div class="button-grid">
+      <button id="btn-suggested" class="menu-card" onclick="checkAndGo('Suggested Order', openSuggestedSection)">
+        <span class="material-icons">assignment</span>
+        <span class="label">Suggested<br>Order</span>
+      </button>
+      <button id="btn-activation" class="menu-card" onclick="checkAndGo('Activation Report', openReportSection)">
+        <span class="material-icons">insights</span>
+        <span class="label">Activation<br>Report</span>
+      </button>
+      <button id="btn-dealer" class="menu-card" onclick="checkAndGo('Dealer Wise Stock', openDealerSection)">
+        <span class="material-icons">store</span>
+        <span class="label">Dealer Wise<br>Stock</span>
+      </button>
+      <button id="btn-model" class="menu-card" onclick="checkAndGo('Model Wise Stock', openModelSection)">
+        <span class="material-icons">phone_android</span>
+        <span class="label">Model Wise<br>Stock</span>
+      </button>
+      <button id="btn-target" class="menu-card" onclick="checkAndGo('Target vs Achievement', openTargetMenu)">
+        <span class="material-icons">track_changes</span>
+        <span class="label">Target vs<br>Achievement</span>
+      </button>
+      <button id="btn-upgrade" class="menu-card" onclick="checkAndGo('Upgrade Models', openUpgradeSection)">
+        <span class="material-icons">trending_up</span>
+        <span class="label">Upgrade<br>Models</span>
+      </button>
+    </div>
+
+    <div class="bottom-actions">
+      <button class="refresh-btn" onclick="smartSync(true)">
+        <span class="material-icons" style="font-size:18px;">sync</span> Check & Sync Data
+      </button>
+      <div id="footer-update" class="footer-text">
+        <span class="material-icons" style="font-size:13px;">update</span> Not Synced
+      </div>
+    </div>
+  </div>
+
+  <!-- SUGGESTED ORDER -->
+  <div id="suggested-section" class="app-section">
+    <div class="section-header">
+      <h2>Suggested Order</h2>
+      <div class="header-actions">
+        <button class="back-btn red" onclick="resetSuggestedInputs()">Clear</button>
+        <button class="back-btn" onclick="goBackToHome()">Back</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="input-group">
+        <input list="suggDealerList" id="suggDealerInput" placeholder="Tap to Select Dealer..." onchange="filterSuggByDealer()" autocomplete="off">
+        <datalist id="suggDealerList"></datalist>
+      </div>
+      <div class="copy-bar">
+        <button id="copyOrderBtn" class="back-btn blue" style="display:none;" onclick="copySuggestedOrder()">
+          <span class="material-icons" style="font-size:15px;">content_copy</span> Copy Order
+        </button>
+      </div>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:50%;">Model</th>
+            <th style="width:25%; text-align:center;">Stock</th>
+            <th style="width:25%; text-align:center;">Order</th>
+          </tr>
+        </thead>
+        <tbody id="suggTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ACTIVATION REPORT -->
+  <div id="report-section" class="app-section">
+    <div class="section-header">
+      <h2>Activation Report</h2>
+      <div class="header-actions">
+        <button class="back-btn red" onclick="resetActInputs()">Clear</button>
+        <button class="back-btn" onclick="goBackToHome()">Back</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="date-group">
+        <input type="date" id="startDate">
+        <input type="date" id="endDate">
+        <button class="go-btn" onclick="applyActFilters()">GO</button>
+      </div>
+      <div class="input-group">
+        <input type="text" id="actSearch" onkeyup="applyActFilters()" placeholder="Search IMEI, Model, Dealer..." autocomplete="off">
+      </div>
+      <div class="count-box-wrapper">
+        <div class="count-label">Activation Qty:</div>
+        <div class="count-value-box" id="actTotalCount">0</div>
+      </div>
+    </div>
+    <div class="table-wrapper">
+      <table id="actTable">
+        <thead><tr></tr></thead>
+        <tbody id="actTableBody"></tbody>
+      </table>
+    </div>
+    <div class="pagination">
+      <button id="actPrevBtn" class="page-btn" onclick="changeActPage(-1)">Prev</button>
+      <span id="actPageInfo" class="page-info">Page 1</span>
+      <button id="actNextBtn" class="page-btn" onclick="changeActPage(1)">Next</button>
+    </div>
+  </div>
+
+  <!-- DEALER WISE STOCK -->
+  <div id="dealer-section" class="app-section">
+    <div class="section-header">
+      <h2>Dealer Wise Stock</h2>
+      <div class="header-actions">
+        <button class="back-btn red" onclick="resetDealerInputs()">Clear</button>
+        <button class="back-btn" onclick="goBackToHome()">Back</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="input-group">
+        <input list="dealerList" id="dealerInput" placeholder="Type Dealer Name..." onchange="filterDealerTable()" autocomplete="off">
+        <datalist id="dealerList"></datalist>
+      </div>
+    </div>
+    <div class="table-wrapper">
+      <table id="dealerTable">
+        <thead><tr></tr></thead>
+        <tbody id="dealerTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- MODEL WISE STOCK -->
+  <div id="model-section" class="app-section">
+    <div class="section-header">
+      <h2>Model Wise Stock</h2>
+      <div class="header-actions">
+        <button class="back-btn red" onclick="resetModelInputs()">Clear</button>
+        <button class="back-btn" onclick="goBackToHome()">Back</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="input-group">
+        <input list="modelList" id="modelInput" placeholder="Type Model Name..." onchange="filterModelTable()" autocomplete="off">
+        <datalist id="modelList"></datalist>
+      </div>
+    </div>
+    <div class="table-wrapper">
+      <table id="modelTable">
+        <thead><tr></tr></thead>
+        <tbody id="modelTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- UPGRADE MODELS -->
+  <div id="upgrade-section" class="app-section">
+    <div class="section-header">
+      <h2>Upgrade Models</h2>
+      <div class="header-actions">
+        <button class="back-btn red" onclick="resetUpgradeInputs()">Clear</button>
+        <button class="back-btn" onclick="goBackToHome()">Back</button>
+      </div>
+    </div>
+    <datalist id="listA"></datalist><datalist id="listB"></datalist><datalist id="listC"></datalist><datalist id="listD"></datalist>
+    <div class="table-wrapper">
+      <table id="upgradeTable">
+        <thead><tr id="upHeaderTitles"></tr><tr id="upHeaderInputs"></tr></thead>
+        <tbody id="upgradeTableBody"></tbody>
+      </table>
+    </div>
+    <div class="pagination">
+      <button id="prevBtn" class="page-btn" onclick="changeUpgradePage(-1)">Prev</button>
+      <span id="pageInfo" class="page-info">Page 1</span>
+      <button id="nextBtn" class="page-btn" onclick="changeUpgradePage(1)">Next</button>
+    </div>
+  </div>
+
+  <!-- TARGET MENU -->
+  <div id="target-menu-section" class="app-section">
+    <div class="section-header">
+      <h2>Target Reports</h2>
+      <button class="back-btn" onclick="goBackToHome()">Home</button>
+    </div>
+    <div class="button-grid" style="padding:20px;" id="target-btn-container"></div>
+  </div>
+
+  <!-- TARGET DETAIL -->
+  <div id="target-detail-section" class="app-section">
+    <div class="section-header">
+      <h2 id="tgt-header-title">Report Detail</h2>
+      <div class="header-actions">
+        <button class="back-btn red" onclick="resetTargetSearch()">Clear</button>
+        <button class="back-btn" onclick="goBackToTargetMenu()">Back</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="input-group">
+        <input list="tgtList" id="tgtInput" placeholder="Type to Search..." onchange="filterTargetTable()" autocomplete="off">
+        <datalist id="tgtList"></datalist>
+      </div>
+    </div>
+    <div class="table-wrapper">
+      <table id="targetTable">
+        <thead><tr><th style="width:50%;">Parameter</th><th>Value</th></tr></thead>
+        <tbody id="targetTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- NPO REPORT -->
+  <div id="npo-section" class="app-section">
+    <div class="section-header">
+      <h2>NPO Report</h2>
+      <div class="header-actions">
+        <button class="back-btn red" onclick="resetNpoSearch()">Clear</button>
+        <button class="back-btn" onclick="goBackToTargetMenu()">Back</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="input-group">
+        <input list="npoList" id="npoInput" placeholder="Type to Search..." onchange="filterNpoTable()" autocomplete="off">
+        <datalist id="npoList"></datalist>
+      </div>
+    </div>
+    <div class="table-wrapper">
+      <table id="npoTable">
+        <thead><tr><th style="width:50%;">Description</th><th>Status</th></tr></thead>
+        <tbody id="npoTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- MODAL -->
+  <div id="customModal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-header" id="popupTitle">Title</div>
+      <div class="modal-body" id="popupMessage">Message</div>
+      <div class="modal-footer" id="modalFooter">
+        <button class="modal-btn primary" onclick="closePopup()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast">Copied!</div>
+
+  <script src="app.js"></script>
+</body>
+</html>
