@@ -50,7 +50,7 @@
       </div>
     </div>
 
-    <!-- LIVE SUMMARY STRIP -->
+    <!-- LIVE SUMMARY STRIP (4 CARDS) -->
     <div class="summary-strip">
       <div class="summary-card">
         <div class="summary-label">Total Activations</div>
@@ -59,6 +59,14 @@
       <div class="summary-card alt">
         <div class="summary-label">Suggested Items</div>
         <div class="summary-val" id="sumSuggCount">0</div>
+      </div>
+      <div class="summary-card dark">
+        <div class="summary-label">Total Stock Value</div>
+        <div class="summary-val" id="sumStockVal">₹0</div>
+      </div>
+      <div class="summary-card risk" onclick="openOutstandingSection()" style="cursor:pointer;">
+        <div class="summary-label">Risk Dealers</div>
+        <div class="summary-val" id="sumRiskCount">0</div>
       </div>
     </div>
 
@@ -78,6 +86,10 @@
       <button id="btn-model" class="menu-card" onclick="checkAndGo('Model Wise Stock', openModelSection)">
         <span class="material-icons">phone_android</span>
         <span class="label">Model Wise<br>Stock</span>
+      </button>
+      <button id="btn-risk" class="menu-card risk-card" onclick="checkAndGo('Outstanding Risk', openOutstandingSection)">
+        <span class="material-icons">warning_amber</span>
+        <span class="label">Outstanding<br>& Risk</span>
       </button>
       <button id="btn-target" class="menu-card" onclick="checkAndGo('Target vs Achievement', openTargetMenu)">
         <span class="material-icons">track_changes</span>
@@ -116,22 +128,27 @@
         </div>
         <datalist id="suggDealerList"></datalist>
       </div>
+      <div id="suggRiskBanner" class="risk-banner"></div>
       <div class="action-bar">
-        <button id="copyOrderBtn" class="back-btn blue" style="display:none;" onclick="copySuggestedOrder()">
-          <span class="material-icons" style="font-size:15px;">content_copy</span> Copy
-        </button>
-        <button id="waOrderBtn" class="back-btn green" style="display:none;" onclick="shareOrderWhatsApp()">
-          <span class="material-icons" style="font-size:15px;">share</span> WhatsApp
-        </button>
+        <div id="suggTotalValBox" style="font-size:13px; font-weight:800; color:var(--primary); display:none;">Total: ₹0</div>
+        <div style="display:flex; gap:6px;">
+          <button id="copyOrderBtn" class="back-btn blue" style="display:none;" onclick="copySuggestedOrder()">
+            <span class="material-icons" style="font-size:15px;">content_copy</span> Copy
+          </button>
+          <button id="waOrderBtn" class="back-btn green" style="display:none;" onclick="shareOrderWhatsApp()">
+            <span class="material-icons" style="font-size:15px;">share</span> WhatsApp
+          </button>
+        </div>
       </div>
     </div>
     <div class="table-wrapper">
       <table>
         <thead>
           <tr>
-            <th style="width:50%;">Model</th>
-            <th style="width:25%; text-align:center;">Stock</th>
-            <th style="width:25%; text-align:center;">Order</th>
+            <th style="width:46%;">Model / Price</th>
+            <th style="width:18%; text-align:center;">Stock</th>
+            <th style="width:16%; text-align:center;">Order</th>
+            <th style="width:20%; text-align:right;">Amt</th>
           </tr>
         </thead>
         <tbody id="suggTableBody"></tbody>
@@ -178,7 +195,7 @@
     </div>
   </div>
 
-  <!-- DEALER WISE STOCK -->
+  <!-- DEALER WISE STOCK (+ OUTSTANDING RISK) -->
   <div id="dealer-section" class="app-section">
     <div class="section-header">
       <h2>Dealer Wise Stock</h2>
@@ -195,16 +212,36 @@
         </div>
         <datalist id="dealerList"></datalist>
       </div>
+      <div id="dealerStatsStrip" class="mini-stats-3" style="display:none;">
+        <div class="stat-box">
+          <div class="s-lbl">Stock Value</div>
+          <div class="s-val" id="dStockVal">₹0</div>
+        </div>
+        <div class="stat-box">
+          <div class="s-lbl">Outstanding</div>
+          <div class="s-val" id="dOutVal">₹0</div>
+        </div>
+        <div class="stat-box" id="dNetBox">
+          <div class="s-lbl">Net (Stk - OS)</div>
+          <div class="s-val" id="dNetVal">₹0</div>
+        </div>
+      </div>
     </div>
     <div class="table-wrapper">
       <table id="dealerTable">
-        <thead><tr></tr></thead>
+        <thead>
+          <tr>
+            <th>Model / Price</th>
+            <th style="text-align:center;">Qty</th>
+            <th style="text-align:right;">Value</th>
+          </tr>
+        </thead>
         <tbody id="dealerTableBody"></tbody>
       </table>
     </div>
   </div>
 
-  <!-- MODEL WISE STOCK -->
+  <!-- MODEL WISE STOCK (+ PRICE) -->
   <div id="model-section" class="app-section">
     <div class="section-header">
       <h2>Model Wise Stock</h2>
@@ -221,11 +258,59 @@
         </div>
         <datalist id="modelList"></datalist>
       </div>
+      <div id="modelPriceStrip" class="count-box-wrapper" style="display:none;">
+        <div class="count-label" id="modelPriceLabel">Model Price: ₹0</div>
+        <div class="count-value-box" id="modelTotalQtyVal">0 pcs</div>
+      </div>
     </div>
     <div class="table-wrapper">
       <table id="modelTable">
-        <thead><tr></tr></thead>
+        <thead>
+          <tr>
+            <th>Dealer</th>
+            <th style="text-align:center;">Qty</th>
+            <th style="text-align:right;">Value</th>
+          </tr>
+        </thead>
         <tbody id="modelTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- OUTSTANDING & RISK REPORT -->
+  <div id="outstanding-section" class="app-section">
+    <div class="section-header">
+      <h2>Outstanding & Risk</h2>
+      <div class="header-actions">
+        <button class="back-btn red" onclick="resetOutInputs()">Clear</button>
+        <button class="back-btn" onclick="goBackToHome()">Back</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="input-group">
+        <div class="search-wrap">
+          <input type="text" id="outSearch" placeholder="Search Dealer or Code..." oninput="toggleClearX(this); renderOutstandingTable();" autocomplete="off">
+          <button class="clear-x" onclick="clearInput('outSearch', renderOutstandingTable)">×</button>
+        </div>
+      </div>
+      <div class="action-bar">
+        <div class="filter-pills">
+          <button id="pillRisk" class="pill-btn risk-active" onclick="setOutFilter('risk')">Risk Only (Neg)</button>
+          <button id="pillAll" class="pill-btn" onclick="setOutFilter('all')">All Dealers</button>
+        </div>
+        <div id="outCountLabel" style="font-size:12px; font-weight:700; color:var(--text-sec);">0 Dealers</div>
+      </div>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:44%;">Dealer</th>
+            <th style="width:28%; text-align:right;">Stock / OS</th>
+            <th style="width:28%; text-align:right;">Net</th>
+          </tr>
+        </thead>
+        <tbody id="outTableBody"></tbody>
       </table>
     </div>
   </div>
