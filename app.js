@@ -25,6 +25,7 @@ let APP = {
   }
 };
 
+const COMBO_DATA = { suggDealer: [], dealer: [], model: [] };
 let currentSuggList = [];
 let outFilterMode = "risk";
 let filteredActData = [], actPage = 1, actPerPage = 50;
@@ -55,6 +56,51 @@ function toYMD(dt) {
   const d = String(dt.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
+
+// --- SEARCHABLE DROPDOWN COMBO ENGINE ---
+function getComboEls(type) {
+  if (type === "suggDealer") return { input: document.getElementById("suggDealerInput"), list: document.getElementById("suggDealerComboList"), onSelect: filterSuggByDealer };
+  if (type === "dealer") return { input: document.getElementById("dealerInput"), list: document.getElementById("dealerComboList"), onSelect: filterDealerTable };
+  return { input: document.getElementById("modelInput"), list: document.getElementById("modelComboList"), onSelect: filterModelTable };
+}
+function openCombo(type) {
+  closeAllCombos();
+  const { list } = getComboEls(type);
+  renderComboItems(type, "");
+  list.style.display = "block";
+}
+function filterCombo(type) {
+  const { input, list } = getComboEls(type);
+  renderComboItems(type, input.value);
+  list.style.display = "block";
+}
+function renderComboItems(type, query) {
+  const { input, list, onSelect } = getComboEls(type);
+  const q = String(query || "").trim().toLowerCase();
+  const items = (COMBO_DATA[type] || []).filter(item => item.toLowerCase().includes(q));
+  list.innerHTML = "";
+  if (!items.length) {
+    list.innerHTML = `<div class="combo-empty">No Match Found</div>`;
+    return;
+  }
+  items.slice(0, 100).forEach(val => {
+    const div = document.createElement("div");
+    div.className = "combo-item";
+    div.textContent = val;
+    div.onclick = function () {
+      input.value = val;
+      list.style.display = "none";
+      onSelect();
+    };
+    list.appendChild(div);
+  });
+}
+function closeAllCombos() {
+  document.querySelectorAll(".combo-list").forEach(el => el.style.display = "none");
+}
+document.addEventListener("click", function (e) {
+  if (!e.target.closest(".combo-wrap")) closeAllCombos();
+});
 
 // --- DARK MODE ---
 function applySavedTheme() {
@@ -128,7 +174,7 @@ async function callAPI(payload) {
   return await res.json();
 }
 
-// --- MOBILE BACK BUTTON ---
+// --- MOBILE BACK BUTTON (CLEAN HISTORY) ---
 function pushNavState(sectionName) {
   currentScreen = sectionName;
   history.pushState({ screen: sectionName }, "", "#" + sectionName);
@@ -138,6 +184,7 @@ function lockHomeState() {
   history.replaceState({ screen: "home" }, "", "#home");
 }
 window.addEventListener("popstate", function () {
+  closeAllCombos();
   if (document.getElementById("customModal").style.display === "flex") {
     closePopup();
     history.pushState({ screen: currentScreen }, "", "#" + currentScreen);
@@ -201,7 +248,6 @@ function computeAnalytics(raw) {
   let totalOutstanding = 0;
   let distStockValue = 0;
 
-  // 1. Load official DealerPrice from "DP" sheet (Col B: Model Name, Col C: DealerPrice)
   if (raw && raw.dpMap) {
     Object.keys(raw.dpMap).forEach(mName => {
       const p = Number(raw.dpMap[mName]) || 0;
@@ -209,7 +255,6 @@ function computeAnalytics(raw) {
     });
   }
 
-  // 2. Stock Sheet
   if (raw && raw.stock && raw.stock.rows) {
     raw.stock.rows.forEach(s => {
       const rawCode = String(s[0] || "").trim();
@@ -237,7 +282,6 @@ function computeAnalytics(raw) {
     });
   }
 
-  // 3. DSTOCK Value as DP
   if (raw && raw.distRows) {
     raw.distRows.forEach(d => {
       const mKey = normKey(d[0]);
@@ -247,7 +291,6 @@ function computeAnalytics(raw) {
     });
   }
 
-  // 4. Outstanding matched by Dealer Code
   if (raw && raw.outstanding) {
     const outMap = raw.outstanding.map || {};
     const outList = raw.outstanding.list || [];
@@ -363,6 +406,7 @@ function openSuggestedSummary() {
 function showLogin() { hideAll(); currentScreen = "login"; document.getElementById("login-section").style.display = "flex"; }
 function showHome() { hideAll(); document.getElementById("home-section").style.display = "flex"; lockHomeState(); }
 function hideAll() {
+  closeAllCombos();
   [
     "login-section", "home-section", "suggested-section", "report-section",
     "dealer-section", "model-section", "outstanding-section", "upgrade-section",
@@ -578,16 +622,21 @@ function checkAndGo(btnName, cb) {
 }
 function goBackToHome() {
   if (currentScreen !== "home") {
-    history.back(); // આ જૂના history entry ને સાફ કરી દેશે, નવો entry નહીં ઉમેરે!
+    history.back();
+  } else {
+    hideAll();
+    document.getElementById("home-section").style.display = "flex";
   }
 }
-function goBackToTargetMenu() { hideAll(); currentScreen = "target-menu"; document.getElementById("target-menu-section").style.display = "flex"; }
+function goBackToTargetMenu() {
+  history.back();
+}
 function updateFooter() {
   const txt = APP.lastUpdate || "Not Synced";
   document.getElementById("footer-update").innerHTML = `<span class="material-icons" style="font-size:13px;">update</span> Last Update: ${txt}`;
 }
 
-// --- 1. SUGGESTED ORDER (DROPDOWN) ---
+// --- 1. SUGGESTED ORDER (SEARCHABLE COMBO) ---
 function getFormattedOrderText() {
   const dealer = document.getElementById("suggDealerInput").value.trim();
   let total = 0;
@@ -599,20 +648,7 @@ function getFormattedOrderText() {
 function openSuggestedSection() {
   hideAll(); pushNavState("suggested");
   document.getElementById("suggested-section").style.display = "flex";
-  const sel = document.getElementById("suggDealerInput");
-  sel.innerHTML = "";
-  const defOpt = document.createElement("option");
-  defOpt.value = "";
-  defOpt.textContent = "-- Select Dealer --";
-  sel.appendChild(defOpt);
-
-  const dealers = Array.from(new Set((APP.suggested || []).map(r => r.dealer).filter(Boolean))).sort();
-  dealers.forEach(d => {
-    const opt = document.createElement("option");
-    opt.value = d;
-    opt.textContent = d;
-    sel.appendChild(opt);
-  });
+  COMBO_DATA.suggDealer = Array.from(new Set((APP.suggested || []).map(r => r.dealer).filter(Boolean))).sort();
   resetSuggestedInputs();
 }
 function filterSuggByDealer() {
@@ -668,7 +704,7 @@ function resetSuggestedInputs() {
   document.getElementById("suggTotalValBox").style.display = "none";
   document.getElementById("suggRiskBanner").style.display = "none";
   currentSuggList = [];
-  document.getElementById("suggTableBody").innerHTML = startHTML("Select a Dealer to View Order");
+  document.getElementById("suggTableBody").innerHTML = startHTML("Search or Select a Dealer");
 }
 
 // --- 2. ACTIVATION REPORT ---
@@ -760,25 +796,12 @@ function resetActInputs() {
   updateActPagination();
 }
 
-// --- 3. DEALER WISE STOCK (DROPDOWN) ---
+// --- 3. DEALER WISE STOCK (SEARCHABLE COMBO) ---
 function openDealerSection() {
   hideAll(); pushNavState("dealer");
   document.getElementById("dealer-section").style.display = "flex";
-  const sel = document.getElementById("dealerInput");
-  sel.innerHTML = "";
-  const defOpt = document.createElement("option");
-  defOpt.value = "";
-  defOpt.textContent = "-- Select Dealer --";
-  sel.appendChild(defOpt);
-
   const rows = (APP.raw && APP.raw.stock && APP.raw.stock.rows) ? APP.raw.stock.rows : [];
-  const dealers = Array.from(new Set(rows.map(s => s[1]).filter(Boolean))).sort();
-  dealers.forEach(d => {
-    const opt = document.createElement("option");
-    opt.value = d;
-    opt.textContent = d;
-    sel.appendChild(opt);
-  });
+  COMBO_DATA.dealer = Array.from(new Set(rows.map(s => s[1]).filter(Boolean))).sort();
   resetDealerInputs();
 }
 function filterDealerTable() {
@@ -811,15 +834,15 @@ function resetDealerInputs() {
   const el = document.getElementById("dealerInput");
   if (el) el.value = "";
   document.getElementById("dealerStatsStrip").style.display = "none";
-  document.getElementById("dealerTableBody").innerHTML = startHTML("Select a Dealer to View Stock");
+  document.getElementById("dealerTableBody").innerHTML = startHTML("Search or Select a Dealer");
 }
 
-// --- 4. MODEL WISE STOCK ---
+// --- 4. MODEL WISE STOCK (SEARCHABLE COMBO) ---
 function openModelSection() {
   hideAll(); pushNavState("model");
   document.getElementById("model-section").style.display = "flex";
-  const models = Array.from(new Set(APP.raw.stock.rows.map(s => s[3]).filter(Boolean))).sort();
-  document.getElementById("modelList").innerHTML = models.map(m => `<option value="${m}">`).join("");
+  const rows = (APP.raw && APP.raw.stock && APP.raw.stock.rows) ? APP.raw.stock.rows : [];
+  COMBO_DATA.model = Array.from(new Set(rows.map(s => s[3]).filter(Boolean))).sort();
   resetModelInputs();
 }
 function filterModelTable() {
@@ -840,9 +863,10 @@ function filterModelTable() {
   }).join("");
 }
 function resetModelInputs() {
-  const el = document.getElementById("modelInput"); el.value = ""; toggleClearX(el);
+  const el = document.getElementById("modelInput");
+  if (el) el.value = "";
   document.getElementById("modelPriceStrip").style.display = "none";
-  document.getElementById("modelTableBody").innerHTML = startHTML("Search Model");
+  document.getElementById("modelTableBody").innerHTML = startHTML("Search or Select Model");
 }
 
 // --- 5. OUTSTANDING & RISK ---
