@@ -119,6 +119,10 @@
         <span class="material-icons">trending_up</span>
         <span class="label">Upgrade<br>Models</span>
       </button>
+      <button id="btn-admin-users" class="menu-card" style="display:none; border-color:#f59e0b;" onclick="openManageUsers()">
+        <span class="material-icons" style="color:#d97706; background:#fef3c7;">manage_accounts</span>
+        <span class="label">Manage<br>Users</span>
+      </button>
     </div>
 
     <div class="bottom-actions">
@@ -185,10 +189,15 @@
         <button class="back-btn" onclick="goBackToHome()">Back</button>
       </div>
     </div>
-    <div class="controls">
+   <div class="controls">
+      <div class="quick-pills">
+        <button class="q-pill" id="qYesterday" onclick="setActQuickRange('yesterday')">Yesterday</button>
+        <button class="q-pill" id="q7Days" onclick="setActQuickRange('7days')">Last 7 Days</button>
+        <button class="q-pill" id="qMonth" onclick="setActQuickRange('month')">This Month</button>
+      </div>
       <div class="date-group">
-        <input type="date" id="startDate">
-        <input type="date" id="endDate">
+        <input type="date" id="startDate" onchange="clearQuickPills()">
+        <input type="date" id="endDate" onchange="clearQuickPills()">
         <button class="go-btn" onclick="applyActFilters()">GO</button>
       </div>
       <div class="input-group">
@@ -198,10 +207,10 @@
         </div>
       </div>
       <div class="count-box-wrapper">
-        <div class="count-label">Activation Qty:</div>
-        <div class="count-value-box" id="actTotalCount">0</div>
+        <div class="count-label">Qty: <strong id="actTotalCount">0</strong></div>
+        <div class="count-value-box" id="actTotalValue">₹0</div>
       </div>
-    </div>
+    </div>   
     <div class="table-wrapper">
       <table id="actTable">
         <thead><tr></tr></thead>
@@ -418,7 +427,82 @@
       </table>
     </div>
   </div>
+<!-- ADMIN: MANAGE USERS -->
+  <div id="admin-users-section" class="app-section">
+    <div class="section-header">
+      <h2>Manage Users</h2>
+      <div class="header-actions">
+        <button class="back-btn blue" onclick="openUserForm(null)">+ Add User</button>
+        <button class="back-btn" onclick="goBackToHome()">Back</button>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="search-wrap">
+        <input type="text" id="userSearchInput" placeholder="Search Name or UserID..." oninput="toggleClearX(this); renderUsersList();" autocomplete="off">
+        <button class="clear-x" onclick="clearInput('userSearchInput', renderUsersList)">×</button>
+      </div>
+    </div>
+    <div class="user-list" id="usersListContainer"></div>
+  </div>
 
+  <!-- ADMIN: ADD / EDIT USER FORM -->
+  <div id="user-form-section" class="app-section">
+    <div class="section-header">
+      <h2 id="userFormTitle">Add New User</h2>
+      <div class="header-actions">
+        <button class="back-btn" onclick="openManageUsers()">Cancel</button>
+      </div>
+    </div>
+    <div class="form-scroll">
+      <label class="form-lbl">User ID (Mobile Number)</label>
+      <input type="text" id="ufUserId" class="form-input" placeholder="e.g. 9898012345">
+      <label class="form-lbl">Full Name</label>
+      <input type="text" id="ufName" class="form-input" placeholder="e.g. Ashish">
+      <label class="form-lbl">PIN</label>
+      <input type="text" id="ufPin" class="form-input" placeholder="e.g. 1234">
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div>
+          <label class="form-lbl">Role</label>
+          <select id="ufRole" class="form-select">
+            <option value="TSE">TSE</option>
+            <option value="Admin">Admin</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-lbl">Status</label>
+          <select id="ufStatus" class="form-select">
+            <option value="Active">Active</option>
+            <option value="Block">Block</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="form-lbl" style="margin-top:14px;">Quick Presets</label>
+      <div class="preset-bar">
+        <button class="mini-btn blue" onclick="applyPermPreset('admin')">Admin</button>
+        <button class="mini-btn" onclick="applyPermPreset('tse')">TSE</button>
+        <button class="mini-btn green" onclick="applyPermPreset('all')">All ON</button>
+        <button class="mini-btn red" onclick="applyPermPreset('none')">All OFF</button>
+      </div>
+
+      <div class="perm-grid">
+        <div class="perm-row"><span>Suggested Order</span><label class="switch"><input type="checkbox" id="p_suggested"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>Activation Report</span><label class="switch"><input type="checkbox" id="p_activation"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>Dealer Wise Stock</span><label class="switch"><input type="checkbox" id="p_dealer"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>Model Wise Stock</span><label class="switch"><input type="checkbox" id="p_model"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>Outstanding Risk</span><label class="switch"><input type="checkbox" id="p_risk"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>Target vs Achievement</span><label class="switch"><input type="checkbox" id="p_target"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>Upgrade Models</span><label class="switch"><input type="checkbox" id="p_upgrade"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>Finance Card</span><label class="switch"><input type="checkbox" id="p_finance"><span class="slider"></span></label></div>
+        <div class="perm-row"><span>Summary Strip</span><label class="switch"><input type="checkbox" id="p_summary"><span class="slider"></span></label></div>
+      </div>
+
+      <button class="login-btn" style="margin-top:16px;" onclick="submitUserForm()">Save User</button>
+    </div>
+  </div>
+
+
+  
   <!-- MODAL -->
   <div id="customModal" class="modal-overlay">
     <div class="modal-box">
