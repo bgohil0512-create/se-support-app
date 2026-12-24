@@ -1,5 +1,6 @@
 // ==========================================
 // TSE SUPPORT APP - FINAL MASTER APP.JS
+// (ADMIN PANEL + ROLE PERMISSIONS + ACTIVATION VALUE)
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycby0ARNN_MgSL7IgeNuVsROQP1BD-6S1CbnctXiJC-HbQQCTdUpoaIOujQTy3wW5m8vxPw/exec";
 
@@ -10,20 +11,33 @@ const KEY_DARK = "TSE_DARK_MODE";
 let APP = {
   lastUpdate: "",
   config: {},
+  role: "TSE",
+  perms: null,
   raw: null,
   suggested: [],
-  analytics: { dealerMap: {}, modelPriceMap: {}, riskList: [], totalStockValue: 0, distStockValue: 0, totalOutstanding: 0, riskCount: 0 }
+  analytics: {
+    dealerMap: {},
+    modelPriceMap: {},
+    riskList: [],
+    totalStockValue: 0,
+    distStockValue: 0,
+    totalOutstanding: 0,
+    riskCount: 0
+  }
 };
 
 let currentSuggList = [];
 let outFilterMode = "risk";
 let filteredActData = [], actPage = 1, actPerPage = 50;
 let filteredUpData = [], upPage = 1, upPerPage = 50;
+let adminUsersCache = [];
 let debounceTimer = null;
 let currentScreen = "home";
 
 // --- HELPERS ---
-function normKey(val) { return String(val || "").trim().toUpperCase().replace(/\s+/g, ""); }
+function normKey(val) {
+  return String(val || "").trim().toUpperCase().replace(/\s+/g, "");
+}
 function fmtINR(n) {
   const num = Number(n) || 0;
   return (num < 0 ? "-" : "") + "₹" + Math.abs(Math.round(num)).toLocaleString("en-IN");
@@ -35,6 +49,12 @@ function fmtShortINR(n) {
   if (abs >= 100000) return sign + "₹" + (abs / 100000).toFixed(2) + "L";
   if (abs >= 1000) return sign + "₹" + (abs / 1000).toFixed(1) + "k";
   return sign + "₹" + Math.round(abs);
+}
+function toYMD(dt) {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 // --- DARK MODE ---
@@ -124,6 +144,12 @@ window.addEventListener("popstate", function () {
     history.pushState({ screen: currentScreen }, "", "#" + currentScreen);
     return;
   }
+  if (currentScreen === "user-form") {
+    hideAll();
+    currentScreen = "admin-users";
+    document.getElementById("admin-users-section").style.display = "flex";
+    return;
+  }
   if (currentScreen === "target-detail" || currentScreen === "npo") {
     hideAll();
     currentScreen = "target-menu";
@@ -146,7 +172,7 @@ window.onload = async function () {
 
   const cached = await dbGet("app_data");
   if (cached) {
-    APP = cached;
+    APP = Object.assign(APP, cached);
     recomputeAll();
     applyButtonVisibility();
     updateFooter();
@@ -328,8 +354,12 @@ function hideAll() {
   [
     "login-section", "home-section", "suggested-section", "report-section",
     "dealer-section", "model-section", "outstanding-section", "upgrade-section",
-    "target-menu-section", "target-detail-section", "npo-section"
-  ].forEach(id => document.getElementById(id).style.display = "none");
+    "target-menu-section", "target-detail-section", "npo-section",
+    "admin-users-section", "user-form-section"
+  ].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
 }
 
 // --- LOGIN ---
@@ -343,8 +373,11 @@ async function doLogin() {
     const res = await callAPI({ action: "login", userId, pin, deviceId });
     hideSync();
     if (res.status === "ok") {
+      APP.role = res.role || "TSE";
+      APP.perms = res.perms || null;
       localStorage.setItem(KEY_USER, JSON.stringify({ userId, pin, userName: res.userName }));
       document.getElementById("user-greeting").innerText = "Welcome, " + (res.userName || userId);
+      applyButtonVisibility();
       showHome();
       smartSync(true);
     } else {
@@ -358,6 +391,8 @@ async function doLogin() {
 function confirmLogout() {
   openConfirmPopup("Logout?", "Tame logout karva mago chho?", () => {
     localStorage.removeItem(KEY_USER);
+    APP.role = "TSE";
+    APP.perms = null;
     showLogin();
   });
 }
@@ -380,7 +415,10 @@ async function smartSync(forceDownload = false) {
 
     if (check.status === "ok") {
       APP.config = check.config || {};
+      APP.role = check.role || "TSE";
+      APP.perms = check.perms || null;
       applyButtonVisibility();
+
       const serverTime = check.lastUpdate || "";
       const hasNewData = !APP.raw || forceDownload || (serverTime !== APP.lastUpdate);
 
@@ -388,7 +426,10 @@ async function smartSync(forceDownload = false) {
         APP.lastUpdate = serverTime; updateFooter();
         document.getElementById("sync-status-title").innerText = "You are Up to Date!";
         document.getElementById("sync-status-sub").innerText = "Opening latest data instantly...";
-        await dbSet("app_data", { lastUpdate: APP.lastUpdate, config: APP.config, raw: APP.raw });
+        await dbSet("app_data", {
+          lastUpdate: APP.lastUpdate, config: APP.config,
+          role: APP.role, perms: APP.perms, raw: APP.raw
+        });
         setTimeout(hideSync, 500);
         return;
       }
@@ -400,9 +441,14 @@ async function smartSync(forceDownload = false) {
       if (syncRes.status === "ok") {
         APP.lastUpdate = syncRes.lastUpdate;
         APP.config = syncRes.config || {};
+        APP.role = syncRes.role || "TSE";
+        APP.perms = syncRes.perms || null;
         APP.raw = syncRes.data;
         recomputeAll();
-        await dbSet("app_data", { lastUpdate: APP.lastUpdate, config: APP.config, raw: APP.raw });
+        await dbSet("app_data", {
+          lastUpdate: APP.lastUpdate, config: APP.config,
+          role: APP.role, perms: APP.perms, raw: APP.raw
+        });
         applyButtonVisibility();
         updateFooter();
         updateSummaryStrip();
@@ -481,25 +527,39 @@ function computeSuggestedOrders(raw, stockPriceMap) {
   return result;
 }
 
-// --- CONFIG & NAVIGATION ---
+// --- CONFIG & ROLE-BASED VISIBILITY ---
 function applyButtonVisibility() {
-  if (!APP.config) return;
+  const isAdmin = String(APP.role || "").trim().toLowerCase() === "admin";
+  const adminBtn = document.getElementById("btn-admin-users");
+  if (adminBtn) adminBtn.style.display = isAdmin ? "flex" : "none";
+
+  const p = APP.perms || {};
+  const hasPerms = !!APP.perms;
+
   const map = {
-    "Suggested Order": "btn-suggested",
-    "Activation Report": "btn-activation",
-    "Dealer Wise Stock": "btn-dealer",
-    "Model Wise Stock": "btn-model",
-    "Outstanding Risk": "btn-risk",
-    "Target vs Achievement": "btn-target",
-    "Upgrade Models": "btn-upgrade"
+    "Suggested Order": ["btn-suggested", p.suggested],
+    "Activation Report": ["btn-activation", p.activation],
+    "Dealer Wise Stock": ["btn-dealer", p.dealer],
+    "Model Wise Stock": ["btn-model", p.model],
+    "Outstanding Risk": ["btn-risk", p.risk],
+    "Target vs Achievement": ["btn-target", p.target],
+    "Upgrade Models": ["btn-upgrade", p.upgrade]
   };
   for (const name in map) {
-    const el = document.getElementById(map[name]);
-    if (el && APP.config[name]) {
-      el.style.display = (String(APP.config[name].status).trim().toLowerCase() === "hide") ? "none" : "flex";
-    }
+    const [id, allowed] = map[name];
+    const el = document.getElementById(id);
+    if (!el) continue;
+    const globalHide = APP.config && APP.config[name] && String(APP.config[name].status).trim().toLowerCase() === "hide";
+    const userHide = hasPerms && allowed === false;
+    el.style.display = (globalHide || userHide) ? "none" : "flex";
   }
+
+  const finCard = document.querySelector(".finance-card");
+  if (finCard) finCard.style.display = (hasPerms && p.finance === false) ? "none" : "block";
+  const sumStrip = document.querySelector(".summary-strip");
+  if (sumStrip) sumStrip.style.display = (hasPerms && p.summary === false) ? "none" : "grid";
 }
+
 function checkAndGo(btnName, cb) {
   if (!APP.raw) { openPopup("No Data", "Pela data sync kari lo."); return; }
   if (APP.config && APP.config[btnName]) {
@@ -588,12 +648,37 @@ function resetSuggestedInputs() {
   document.getElementById("suggTableBody").innerHTML = startHTML("Select a Dealer to View Order");
 }
 
-// --- 2. ACTIVATION REPORT ---
+// --- 2. ACTIVATION REPORT (WITH QUICK DATE PILLS & VALUE) ---
 function openReportSection() {
   hideAll(); pushNavState("activation");
   document.getElementById("report-section").style.display = "flex";
   renderHeaders("actTable", APP.raw.activation.headers);
   resetActInputs();
+}
+function clearQuickPills() {
+  ["qYesterday", "q7Days", "qMonth"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove("active");
+  });
+}
+function setActQuickRange(type) {
+  clearQuickPills();
+  const now = new Date();
+  let start = new Date(now), end = new Date(now);
+  if (type === "yesterday") {
+    start.setDate(now.getDate() - 1);
+    end.setDate(now.getDate() - 1);
+    document.getElementById("qYesterday").classList.add("active");
+  } else if (type === "7days") {
+    start.setDate(now.getDate() - 6);
+    document.getElementById("q7Days").classList.add("active");
+  } else if (type === "month") {
+    start = new Date(now.getFullYear(), now.getMonth(), 1);
+    document.getElementById("qMonth").classList.add("active");
+  }
+  document.getElementById("startDate").value = toYMD(start);
+  document.getElementById("endDate").value = toYMD(end);
+  applyActFilters();
 }
 function applyActFilters() {
   const sVal = document.getElementById("startDate").value;
@@ -607,10 +692,21 @@ function applyActFilters() {
     temp = temp.filter(r => r[4] >= start && r[4] <= end);
   }
   if (q) {
-    temp = temp.filter(r => String(r[0]).toLowerCase().includes(q) || String(r[2]).toLowerCase().includes(q) || String(r[3]).toLowerCase().includes(q));
+    temp = temp.filter(r =>
+      String(r[0]).toLowerCase().includes(q) ||
+      String(r[2]).toLowerCase().includes(q) ||
+      String(r[3]).toLowerCase().includes(q)
+    );
   }
   filteredActData = temp; actPage = 1;
+
+  let totalVal = 0;
+  const priceMap = (APP.analytics && APP.analytics.modelPriceMap) ? APP.analytics.modelPriceMap : {};
+  filteredActData.forEach(r => { totalVal += (priceMap[normKey(r[3])] || 0); });
+
   document.getElementById("actTotalCount").innerText = filteredActData.length;
+  const valEl = document.getElementById("actTotalValue");
+  if (valEl) valEl.innerText = fmtINR(totalVal);
   renderActTable();
 }
 function renderActTable() {
@@ -629,9 +725,13 @@ function updateActPagination() {
   document.getElementById("actNextBtn").disabled = actPage === total;
 }
 function resetActInputs() {
-  document.getElementById("startDate").value = ""; document.getElementById("endDate").value = "";
+  clearQuickPills();
+  document.getElementById("startDate").value = "";
+  document.getElementById("endDate").value = "";
   const s = document.getElementById("actSearch"); s.value = ""; toggleClearX(s);
   document.getElementById("actTotalCount").innerText = "0";
+  const valEl = document.getElementById("actTotalValue");
+  if (valEl) valEl.innerText = "₹0";
   filteredActData = []; actPage = 1;
   document.getElementById("actTableBody").innerHTML = startHTML("Select Date Range & Click GO");
   updateActPagination();
@@ -831,10 +931,169 @@ function filterNpoTable() {
 }
 function resetNpoSearch() { const el = document.getElementById("npoInput"); el.value = ""; toggleClearX(el); document.getElementById("npoTableBody").innerHTML = startHTML("Select NPO from List"); }
 
+// --- 8. ADMIN PANEL: MANAGE USERS ---
+async function openManageUsers() {
+  hideAll(); pushNavState("admin-users");
+  document.getElementById("admin-users-section").style.display = "flex";
+  const user = getSavedUser();
+  if (!user) return;
+  showSync("Loading Users...", "Fetching user list");
+  try {
+    const res = await callAPI({ action: "getUsers", userId: user.userId, pin: user.pin, deviceId: getOrCreateDeviceId() });
+    hideSync();
+    if (res.status === "ok") {
+      adminUsersCache = res.users || [];
+      renderUsersList();
+    } else {
+      openPopup("Error", res.message || "Could not load users");
+    }
+  } catch (e) {
+    hideSync(); openPopup("Error", "Server connection failed.");
+  }
+}
+
+function renderUsersList() {
+  const q = (document.getElementById("userSearchInput").value || "").toLowerCase();
+  const box = document.getElementById("usersListContainer");
+  const list = adminUsersCache.filter(u => u.name.toLowerCase().includes(q) || u.userId.toLowerCase().includes(q));
+  if (!list.length) { box.innerHTML = `<div class="empty-state"><div class="empty-text">No users found</div></div>`; return; }
+
+  box.innerHTML = list.map(u => {
+    const isAdmin = String(u.role).toLowerCase() === "admin";
+    const isActive = String(u.status).toLowerCase() === "active";
+    const nextStatus = isActive ? "Block" : "Active";
+    return `<div class="user-card">
+      <div class="user-card-top">
+        <div>
+          <div class="user-name">${u.name}<span class="role-badge ${isAdmin ? 'admin' : ''}">${u.role}</span></div>
+          <div class="user-meta">ID: ${u.userId} | PIN: ${u.pin} | Device: ${u.deviceId ? 'Locked' : 'Free'}</div>
+        </div>
+        <button class="mini-btn ${isActive ? 'green' : 'red'}" onclick="quickToggleStatus('${u.userId}','${nextStatus}')">${isActive ? 'Active' : 'Blocked'}</button>
+      </div>
+      <div class="user-card-actions">
+        <button class="mini-btn blue" onclick="editUserById('${u.userId}')"><span class="material-icons" style="font-size:14px;">edit</span> Edit</button>
+        <button class="mini-btn" onclick="quickResetDevice('${u.userId}')"><span class="material-icons" style="font-size:14px;">phonelink_erase</span> Reset Device</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function editUserById(uid) {
+  const u = adminUsersCache.find(x => x.userId === uid);
+  if (u) openUserForm(u);
+}
+
+function openUserForm(u) {
+  hideAll(); pushNavState("user-form");
+  document.getElementById("user-form-section").style.display = "flex";
+  document.getElementById("userFormTitle").innerText = u ? "Edit User" : "Add New User";
+  document.getElementById("ufUserId").value = u ? u.userId : "";
+  document.getElementById("ufUserId").disabled = !!u;
+  document.getElementById("ufName").value = u ? u.name : "";
+  document.getElementById("ufPin").value = u ? u.pin : "";
+  document.getElementById("ufRole").value = u ? u.role : "TSE";
+  document.getElementById("ufStatus").value = u ? u.status : "Active";
+  const p = u ? (u.perms || {}) : {
+    suggested: true, activation: true, dealer: true, model: false,
+    risk: true, target: true, upgrade: true, finance: false, summary: true
+  };
+  ["suggested", "activation", "dealer", "model", "risk", "target", "upgrade", "finance", "summary"].forEach(k => {
+    document.getElementById("p_" + k).checked = !!p[k];
+  });
+}
+
+function applyPermPreset(type) {
+  const presets = {
+    admin: { suggested: 1, activation: 1, dealer: 1, model: 1, risk: 1, target: 1, upgrade: 1, finance: 1, summary: 1 },
+    tse:   { suggested: 1, activation: 1, dealer: 1, model: 0, risk: 1, target: 1, upgrade: 1, finance: 0, summary: 1 },
+    all:   { suggested: 1, activation: 1, dealer: 1, model: 1, risk: 1, target: 1, upgrade: 1, finance: 1, summary: 1 },
+    none:  { suggested: 0, activation: 0, dealer: 0, model: 0, risk: 0, target: 0, upgrade: 0, finance: 0, summary: 0 }
+  };
+  const set = presets[type];
+  Object.keys(set).forEach(k => { document.getElementById("p_" + k).checked = !!set[k]; });
+}
+
+async function submitUserForm() {
+  const user = getSavedUser();
+  const payloadUser = {
+    userId: document.getElementById("ufUserId").value.trim(),
+    name: document.getElementById("ufName").value.trim(),
+    pin: document.getElementById("ufPin").value.trim(),
+    role: document.getElementById("ufRole").value,
+    status: document.getElementById("ufStatus").value,
+    perms: {
+      suggested: document.getElementById("p_suggested").checked,
+      activation: document.getElementById("p_activation").checked,
+      dealer: document.getElementById("p_dealer").checked,
+      model: document.getElementById("p_model").checked,
+      risk: document.getElementById("p_risk").checked,
+      target: document.getElementById("p_target").checked,
+      upgrade: document.getElementById("p_upgrade").checked,
+      finance: document.getElementById("p_finance").checked,
+      summary: document.getElementById("p_summary").checked
+    }
+  };
+  if (!payloadUser.userId || !payloadUser.name || !payloadUser.pin) {
+    openPopup("Required", "UserID, Name ane PIN banne jaruri chhe."); return;
+  }
+  showSync("Saving User...", "Updating Google Sheet");
+  try {
+    const res = await callAPI({
+      action: "saveUser", userId: user.userId, pin: user.pin, deviceId: getOrCreateDeviceId(),
+      user: JSON.stringify(payloadUser)
+    });
+    hideSync();
+    if (res.status === "ok") {
+      showToast(res.message);
+      openManageUsers();
+    } else {
+      openPopup("Error", res.message || "Save failed");
+    }
+  } catch (e) {
+    hideSync(); openPopup("Error", "Server connection failed.");
+  }
+}
+
+async function quickToggleStatus(targetUserId, newStatus) {
+  const user = getSavedUser();
+  showSync("Updating Status...", targetUserId);
+  try {
+    const res = await callAPI({
+      action: "toggleUserStatus", userId: user.userId, pin: user.pin, deviceId: getOrCreateDeviceId(),
+      targetUserId, newStatus
+    });
+    hideSync();
+    if (res.status === "ok") { showToast(res.message); openManageUsers(); }
+    else openPopup("Error", res.message);
+  } catch (e) { hideSync(); openPopup("Error", "Failed."); }
+}
+
+function quickResetDevice(targetUserId) {
+  openConfirmPopup("Reset Device?", `Reset device lock for ${targetUserId}?`, async () => {
+    const user = getSavedUser();
+    showSync("Resetting Device...", targetUserId);
+    try {
+      const res = await callAPI({
+        action: "resetDevice", userId: user.userId, pin: user.pin, deviceId: getOrCreateDeviceId(),
+        targetUserId
+      });
+      hideSync();
+      if (res.status === "ok") { showToast("Device Reset!"); openManageUsers(); }
+      else openPopup("Error", res.message);
+    } catch (e) { hideSync(); openPopup("Error", "Failed."); }
+  });
+}
+
 // --- UI UTILS ---
-function renderHeaders(id, headers) { document.querySelector(`#${id} thead tr`).innerHTML = headers.map(h => `<th>${h}</th>`).join(""); }
-function startHTML(msg) { return `<tr><td colspan="100%"><div class="empty-state"><span class="material-icons empty-icon" style="color:var(--primary); opacity:1;">touch_app</span><div class="empty-text">${msg}</div></div></td></tr>`; }
-function emptyHTML(msg) { return `<tr><td colspan="100%"><div class="empty-state"><span class="material-icons empty-icon">search_off</span><div class="empty-text">${msg}</div></div></td></tr>`; }
+function renderHeaders(id, headers) {
+  document.querySelector(`#${id} thead tr`).innerHTML = headers.map(h => `<th>${h}</th>`).join("");
+}
+function startHTML(msg) {
+  return `<tr><td colspan="100%"><div class="empty-state"><span class="material-icons empty-icon" style="color:var(--primary); opacity:1;">touch_app</span><div class="empty-text">${msg}</div></div></td></tr>`;
+}
+function emptyHTML(msg) {
+  return `<tr><td colspan="100%"><div class="empty-state"><span class="material-icons empty-icon">search_off</span><div class="empty-text">${msg}</div></div></td></tr>`;
+}
 function showSync(title, sub) {
   document.getElementById("sync-status-title").innerText = title;
   document.getElementById("sync-status-sub").innerText = sub;
