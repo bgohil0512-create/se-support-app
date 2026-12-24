@@ -1,10 +1,11 @@
 // ==========================================
-// TSE SUPPORT APP - COMPLETE FINAL APP.JS
+// TSE SUPPORT APP - PRO EDITION (ALL UPGRADES)
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycby0ARNN_MgSL7IgeNuVsROQP1BD-6S1CbnctXiJC-HbQQCTdUpoaIOujQTy3wW5m8vxPw/exec";
 
 const KEY_USER = "TSE_USER";
 const KEY_DEVICE = "TSE_DEVICE_ID";
+const KEY_DARK = "TSE_DARK_MODE";
 
 let APP = {
   lastUpdate: "",
@@ -18,9 +19,37 @@ let filteredActData = [], actPage = 1, actPerPage = 50;
 let filteredUpData = [], upPage = 1, upPerPage = 50;
 let debounceTimer = null;
 let currentScreen = "home";
-let allowAppExit = false;
 
-// --- INDEXED DB (FOR LARGE DATA STORAGE) ---
+// --- DARK MODE ---
+function applySavedTheme() {
+  const isDark = localStorage.getItem(KEY_DARK) === "true";
+  document.body.classList.toggle("dark-mode", isDark);
+  const icon = document.getElementById("darkModeIcon");
+  if (icon) icon.innerText = isDark ? "light_mode" : "dark_mode";
+}
+function toggleDarkMode() {
+  const isDark = document.body.classList.toggle("dark-mode");
+  localStorage.setItem(KEY_DARK, isDark ? "true" : "false");
+  const icon = document.getElementById("darkModeIcon");
+  if (icon) icon.innerText = isDark ? "light_mode" : "dark_mode";
+}
+
+// --- SEARCH CLEAR (×) HELPERS ---
+function toggleClearX(inputEl) {
+  const btn = inputEl.parentElement.querySelector(".clear-x");
+  if (btn) btn.style.display = inputEl.value ? "block" : "none";
+}
+function clearInput(id, callback) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.value = "";
+    toggleClearX(el);
+    el.focus();
+  }
+  if (callback) callback();
+}
+
+// --- INDEXED DB ---
 const DB_NAME = "TSE_APP_DB", STORE_NAME = "cache";
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -49,7 +78,7 @@ async function dbGet(key) {
   });
 }
 
-// --- DEVICE ID GENERATOR ---
+// --- DEVICE ID ---
 function getOrCreateDeviceId() {
   let id = localStorage.getItem(KEY_DEVICE);
   if (!id) {
@@ -63,7 +92,6 @@ function getSavedUser() {
   try { return JSON.parse(localStorage.getItem(KEY_USER)); } catch (e) { return null; }
 }
 
-// --- API HELPER ---
 async function callAPI(payload) {
   const params = new URLSearchParams(payload).toString();
   const res = await fetch(`${API_URL}?${params}`);
@@ -82,38 +110,30 @@ function lockHomeState() {
 }
 
 window.addEventListener("popstate", function () {
-  // 1. Jo koi popup khullu hoy -> popup bandh karo
   if (document.getElementById("customModal").style.display === "flex") {
     closePopup();
     history.pushState({ screen: currentScreen }, "", "#" + currentScreen);
     return;
   }
-
-  // 2. Target Detail / NPO mathi Back -> Target Menu
   if (currentScreen === "target-detail" || currentScreen === "npo") {
     hideAll();
     currentScreen = "target-menu";
     document.getElementById("target-menu-section").style.display = "flex";
     return;
   }
-
-  // 3. Bija koi pan module mathi Back -> Home Page
   if (currentScreen !== "home" && currentScreen !== "login") {
     hideAll();
     currentScreen = "home";
     document.getElementById("home-section").style.display = "flex";
     return;
   }
-  // 4. Home Page par Back dabavta seedhi app bandh thashe (koi popup nahi aave)
 });
 
 // --- INIT ---
 window.onload = async function () {
+  applySavedTheme();
   const user = getSavedUser();
-  if (!user) {
-    showLogin();
-    return;
-  }
+  if (!user) { showLogin(); return; }
 
   const cached = await dbGet("app_data");
   if (cached) {
@@ -121,6 +141,7 @@ window.onload = async function () {
     APP.suggested = computeSuggestedOrders(APP.raw);
     applyButtonVisibility();
     updateFooter();
+    updateSummaryStrip();
   }
 
   document.getElementById("user-greeting").innerText = "Welcome, " + (user.userName || user.userId);
@@ -132,6 +153,15 @@ window.onload = async function () {
     openPopup("Offline", "Internet connection nathi ane device ma data pan nathi.");
   }
 };
+
+function updateSummaryStrip() {
+  const actCount = (APP.raw && APP.raw.activation && APP.raw.activation.rows) ? APP.raw.activation.rows.length : 0;
+  const suggCount = (APP.suggested) ? APP.suggested.length : 0;
+  const actEl = document.getElementById("sumActCount");
+  const suggEl = document.getElementById("sumSuggCount");
+  if (actEl) actEl.innerText = actCount;
+  if (suggEl) suggEl.innerText = suggCount;
+}
 
 function showLogin() {
   hideAll();
@@ -200,13 +230,7 @@ async function smartSync(forceDownload = false) {
   showSync("Checking Server...", "Comparing version for updates");
 
   try {
-    const check = await callAPI({
-      action: "check",
-      userId: user.userId,
-      pin: user.pin,
-      deviceId
-    });
-
+    const check = await callAPI({ action: "check", userId: user.userId, pin: user.pin, deviceId });
     if (check.status === "auth_error") {
       hideSync();
       localStorage.removeItem(KEY_USER);
@@ -235,13 +259,7 @@ async function smartSync(forceDownload = false) {
       document.getElementById("sync-status-title").innerText = "New Data Found!";
       document.getElementById("sync-status-sub").innerText = "Downloading latest updates...";
 
-      const syncRes = await callAPI({
-        action: "sync",
-        userId: user.userId,
-        pin: user.pin,
-        deviceId
-      });
-
+      const syncRes = await callAPI({ action: "sync", userId: user.userId, pin: user.pin, deviceId });
       if (syncRes.status === "ok") {
         APP.lastUpdate = syncRes.lastUpdate;
         APP.config = syncRes.config || {};
@@ -250,6 +268,7 @@ async function smartSync(forceDownload = false) {
         await dbSet("app_data", { lastUpdate: APP.lastUpdate, config: APP.config, raw: APP.raw });
         applyButtonVisibility();
         updateFooter();
+        updateSummaryStrip();
         hideSync();
         showToast("Data Updated Successfully!");
       } else {
@@ -266,7 +285,7 @@ async function smartSync(forceDownload = false) {
   }
 }
 
-// --- CLIENT-SIDE SUGGESTED ORDER CALCULATION ---
+// --- CLIENT-SIDE SUGGESTED ORDER ---
 function computeSuggestedOrders(raw) {
   if (!raw || !raw.activation || !raw.stock) return [];
 
@@ -323,11 +342,7 @@ function computeSuggestedOrders(raw) {
     if (finalQty > 0) {
       result.push({
         dealer: dealerNameMap[code] || code,
-        model,
-        qty: finalQty,
-        currStock,
-        isDistAvailable,
-        isDemo
+        model, qty: finalQty, currStock, isDistAvailable, isDemo
       });
     }
   });
@@ -356,10 +371,7 @@ function applyButtonVisibility() {
 }
 
 function checkAndGo(btnName, cb) {
-  if (!APP.raw) {
-    openPopup("No Data", "Pela data sync kari lo.");
-    return;
-  }
+  if (!APP.raw) { openPopup("No Data", "Pela data sync kari lo."); return; }
   if (APP.config && APP.config[btnName]) {
     const status = String(APP.config[btnName].status).trim().toLowerCase();
     if (status === "disable") {
@@ -388,60 +400,73 @@ function updateFooter() {
   document.getElementById("footer-update").innerHTML = `<span class="material-icons" style="font-size:13px;">update</span> Last Update: ${txt}`;
 }
 
-// --- 1. SUGGESTED ORDER + COPY BUTTON ---
+// --- 1. SUGGESTED ORDER + COPY + WHATSAPP ---
+function getFormattedOrderText() {
+  const dealer = document.getElementById("suggDealerInput").value.trim();
+  let text = `*Suggested Order*\nDealer: ${dealer}\n------------------\n`;
+  currentSuggList.forEach(r => {
+    text += `${r.model} — Qty: ${r.qty} (Stock: ${r.currStock})\n`;
+  });
+  return text;
+}
+
 function openSuggestedSection() {
   hideAll();
   pushNavState("suggested");
   document.getElementById("suggested-section").style.display = "flex";
   const dealers = Array.from(new Set(APP.suggested.map(r => r.dealer))).sort();
   document.getElementById("suggDealerList").innerHTML = dealers.map(d => `<option value="${d}">`).join("");
-  document.getElementById("suggDealerInput").value = "";
-  document.getElementById("copyOrderBtn").style.display = "none";
-  document.getElementById("suggTableBody").innerHTML = startHTML("Select a Dealer to View Order");
+  resetSuggestedInputs();
 }
 
 function filterSuggByDealer() {
   const dealer = document.getElementById("suggDealerInput").value.trim();
   const tbody = document.getElementById("suggTableBody");
   const copyBtn = document.getElementById("copyOrderBtn");
+  const waBtn = document.getElementById("waOrderBtn");
   if (!dealer) {
     copyBtn.style.display = "none";
+    waBtn.style.display = "none";
     tbody.innerHTML = startHTML("Select a Dealer");
     return;
   }
   currentSuggList = APP.suggested.filter(r => r.dealer === dealer);
   if (!currentSuggList.length) {
     copyBtn.style.display = "none";
+    waBtn.style.display = "none";
     tbody.innerHTML = emptyHTML("No Order Suggestions");
     return;
   }
   copyBtn.style.display = "flex";
+  waBtn.style.display = "flex";
   tbody.innerHTML = currentSuggList.map(r => {
-    const color = r.isDistAvailable ? "color:#dc2626; font-weight:800;" : "color:#334155; font-weight:500;";
+    const color = r.isDistAvailable ? "color:#dc2626; font-weight:800;" : "font-weight:500;";
     const demoTag = r.isDemo ? `<div style="font-size:10px; color:#f59e0b; font-weight:600;">(Demo Model)</div>` : "";
-    return `<tr><td style="${color}">${r.model}${demoTag}</td><td style="text-align:center; color:#64748b;">${r.currStock}</td><td style="text-align:center; font-weight:800; color:#2563eb; font-size:15px;">${r.qty}</td></tr>`;
+    return `<tr><td style="${color}">${r.model}${demoTag}</td><td style="text-align:center; color:var(--text-sec);">${r.currStock}</td><td style="text-align:center; font-weight:800; color:var(--primary); font-size:15px;">${r.qty}</td></tr>`;
   }).join("");
 }
 
 function copySuggestedOrder() {
-  const dealer = document.getElementById("suggDealerInput").value.trim();
-  if (!dealer || !currentSuggList.length) return;
-  let text = `*Suggested Order*\nDealer: ${dealer}\n------------------\n`;
-  currentSuggList.forEach(r => {
-    text += `${r.model} — Qty: ${r.qty} (Stock: ${r.currStock})\n`;
-  });
-  navigator.clipboard.writeText(text).then(() => {
-    showToast("Order Copied!");
-  }).catch(() => {
-    openPopup("Copy Text", text.replace(/\n/g, "<br>"));
-  });
+  if (!currentSuggList.length) return;
+  const text = getFormattedOrderText();
+  navigator.clipboard.writeText(text).then(() => showToast("Order Copied!"))
+    .catch(() => openPopup("Copy Text", text.replace(/\n/g, "<br>")));
+}
+
+function shareOrderWhatsApp() {
+  if (!currentSuggList.length) return;
+  const text = getFormattedOrderText();
+  window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
 }
 
 function resetSuggestedInputs() {
-  document.getElementById("suggDealerInput").value = "";
+  const el = document.getElementById("suggDealerInput");
+  el.value = "";
+  toggleClearX(el);
   document.getElementById("copyOrderBtn").style.display = "none";
+  document.getElementById("waOrderBtn").style.display = "none";
   currentSuggList = [];
-  document.getElementById("suggTableBody").innerHTML = startHTML("Select a Dealer");
+  document.getElementById("suggTableBody").innerHTML = startHTML("Select a Dealer to View Order");
 }
 
 // --- 2. ACTIVATION REPORT ---
@@ -480,37 +505,28 @@ function applyActFilters() {
 
 function renderActTable() {
   const tbody = document.getElementById("actTableBody");
-  if (!filteredActData.length) {
-    tbody.innerHTML = emptyHTML("No Data Found");
-    updateActPagination();
-    return;
-  }
+  if (!filteredActData.length) { tbody.innerHTML = emptyHTML("No Data Found"); updateActPagination(); return; }
   const start = (actPage - 1) * actPerPage;
   tbody.innerHTML = filteredActData.slice(start, start + actPerPage)
     .map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("");
   updateActPagination();
 }
-
 function changeActPage(dir) {
-  actPage += dir;
-  renderActTable();
+  actPage += dir; renderActTable();
   document.querySelector("#report-section .table-wrapper").scrollTop = 0;
 }
-
 function updateActPagination() {
   const total = Math.ceil(filteredActData.length / actPerPage) || 1;
   document.getElementById("actPageInfo").innerText = `Page ${actPage} / ${total}`;
   document.getElementById("actPrevBtn").disabled = actPage === 1;
   document.getElementById("actNextBtn").disabled = actPage === total;
 }
-
 function resetActInputs() {
   document.getElementById("startDate").value = "";
   document.getElementById("endDate").value = "";
-  document.getElementById("actSearch").value = "";
+  const s = document.getElementById("actSearch"); s.value = ""; toggleClearX(s);
   document.getElementById("actTotalCount").innerText = "0";
-  filteredActData = [];
-  actPage = 1;
+  filteredActData = []; actPage = 1;
   document.getElementById("actTableBody").innerHTML = startHTML("Select Date Range & Click GO");
   updateActPagination();
 }
@@ -525,7 +541,6 @@ function openDealerSection() {
   document.getElementById("dealerList").innerHTML = dealers.map(d => `<option value="${d}">`).join("");
   resetDealerInputs();
 }
-
 function filterDealerTable() {
   const d = document.getElementById("dealerInput").value.trim();
   const tbody = document.getElementById("dealerTableBody");
@@ -536,9 +551,8 @@ function filterDealerTable() {
   if (!rows.length) { tbody.innerHTML = emptyHTML("No Stock / Invalid Dealer"); return; }
   tbody.innerHTML = rows.map(r => `<tr><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("");
 }
-
 function resetDealerInputs() {
-  document.getElementById("dealerInput").value = "";
+  const el = document.getElementById("dealerInput"); el.value = ""; toggleClearX(el);
   document.getElementById("dealerTableBody").innerHTML = startHTML("Type to Search Dealer");
 }
 
@@ -552,7 +566,6 @@ function openModelSection() {
   document.getElementById("modelList").innerHTML = models.map(m => `<option value="${m}">`).join("");
   resetModelInputs();
 }
-
 function filterModelTable() {
   const m = document.getElementById("modelInput").value.trim();
   const tbody = document.getElementById("modelTableBody");
@@ -561,9 +574,8 @@ function filterModelTable() {
   if (!rows.length) { tbody.innerHTML = emptyHTML("No Stock"); return; }
   tbody.innerHTML = rows.map(r => `<tr><td>${r[3]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
 }
-
 function resetModelInputs() {
-  document.getElementById("modelInput").value = "";
+  const el = document.getElementById("modelInput"); el.value = ""; toggleClearX(el);
   document.getElementById("modelTableBody").innerHTML = startHTML("Search Model");
 }
 
@@ -578,9 +590,7 @@ function openUpgradeSection() {
   document.getElementById("upHeaderInputs").innerHTML = mapIdx.map((_, i) => `<th><input list="${lists[i]}" id="${ids[i]}" placeholder="Search..." oninput="debouncedUpFilter()" autocomplete="off"></th>`).join("");
   resetUpgradeInputs();
 }
-
 function debouncedUpFilter() { clearTimeout(debounceTimer); debounceTimer = setTimeout(applyUpgradeFilters, 250); }
-
 function applyUpgradeFilters() {
   const vA = document.getElementById("upSearchA").value.toLowerCase();
   const vB = document.getElementById("upSearchB").value.toLowerCase();
@@ -592,10 +602,8 @@ function applyUpgradeFilters() {
     (!vC || String(r[2]).toLowerCase().includes(vC)) &&
     (!vD || String(r[3]).toLowerCase().includes(vD))
   );
-  upPage = 1;
-  renderUpgradeTable();
+  upPage = 1; renderUpgradeTable();
 }
-
 function populateUpgradeLists(rows) {
   const sets = [new Set(), new Set(), new Set(), new Set()];
   rows.forEach(r => { for (let i = 0; i < 4; i++) if (r[i]) sets[i].add(r[i]); });
@@ -603,7 +611,6 @@ function populateUpgradeLists(rows) {
     document.getElementById(id).innerHTML = Array.from(sets[i]).sort().slice(0, 400).map(v => `<option value="${v}">`).join("");
   });
 }
-
 function renderUpgradeTable() {
   const tbody = document.getElementById("upgradeTableBody");
   if (!filteredUpData.length) {
@@ -619,21 +626,16 @@ function renderUpgradeTable() {
   document.getElementById("prevBtn").disabled = upPage === 1;
   document.getElementById("nextBtn").disabled = upPage === total;
 }
-
 function changeUpgradePage(dir) {
-  upPage += dir;
-  renderUpgradeTable();
+  upPage += dir; renderUpgradeTable();
   document.querySelector("#upgrade-section .table-wrapper").scrollTop = 0;
 }
-
 function resetUpgradeInputs() {
   ["upSearchA", "upSearchB", "upSearchC", "upSearchD"].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = "";
   });
-  filteredUpData = APP.raw.upgrade.rows;
-  upPage = 1;
-  populateUpgradeLists(filteredUpData);
-  renderUpgradeTable();
+  filteredUpData = APP.raw.upgrade.rows; upPage = 1;
+  populateUpgradeLists(filteredUpData); renderUpgradeTable();
 }
 
 // --- 6. TARGET & NPO ---
@@ -655,7 +657,6 @@ function openTargetMenu() {
     container.appendChild(btn);
   });
 }
-
 function openTargetDetail(title) {
   hideAll();
   pushNavState("target-detail");
@@ -666,7 +667,6 @@ function openTargetDetail(title) {
   document.getElementById("tgtList").innerHTML = APP.raw.target.data.map(r => `<option value="${r.key}">`).join("");
   resetTargetSearch();
 }
-
 function filterTargetTable() {
   const val = document.getElementById("tgtInput").value;
   const tbody = document.getElementById("targetTableBody");
@@ -674,12 +674,11 @@ function filterTargetTable() {
   const rec = APP.raw.target.data.find(r => r.key === val);
   if (!rec) { tbody.innerHTML = emptyHTML("Not Found"); return; }
   tbody.innerHTML = APP.raw.target.labels.map(l =>
-    `<tr><td style="background:#f8fafc; font-weight:600; color:#475569;">${l.label}</td><td style="font-weight:700; color:#2563eb;">${rec.cols[l.colIdx]}</td></tr>`
+    `<tr><td style="background:var(--surface-alt); font-weight:600; color:var(--text-sec);">${l.label}</td><td style="font-weight:700; color:var(--primary);">${rec.cols[l.colIdx]}</td></tr>`
   ).join("");
 }
-
 function resetTargetSearch() {
-  document.getElementById("tgtInput").value = "";
+  const el = document.getElementById("tgtInput"); el.value = ""; toggleClearX(el);
   document.getElementById("targetTableBody").innerHTML = startHTML("Select Name from List");
 }
 
@@ -690,7 +689,6 @@ function openNpoSection() {
   document.getElementById("npoList").innerHTML = APP.raw.npo.data.map(r => `<option value="${r.key}">`).join("");
   resetNpoSearch();
 }
-
 function filterNpoTable() {
   const val = document.getElementById("npoInput").value;
   const tbody = document.getElementById("npoTableBody");
@@ -698,12 +696,11 @@ function filterNpoTable() {
   const rec = APP.raw.npo.data.find(r => r.key === val);
   if (!rec) { tbody.innerHTML = emptyHTML("Not Found"); return; }
   tbody.innerHTML = APP.raw.npo.headers.map((h, i) => h ?
-    `<tr><td style="background:#f8fafc; font-weight:600; color:#475569;">${h}</td><td style="font-weight:700; color:#2563eb;">${rec.row[i] || "-"}</td></tr>` : ""
+    `<tr><td style="background:var(--surface-alt); font-weight:600; color:var(--text-sec);">${h}</td><td style="font-weight:700; color:var(--primary);">${rec.row[i] || "-"}</td></tr>` : ""
   ).join("");
 }
-
 function resetNpoSearch() {
-  document.getElementById("npoInput").value = "";
+  const el = document.getElementById("npoInput"); el.value = ""; toggleClearX(el);
   document.getElementById("npoTableBody").innerHTML = startHTML("Select NPO from List");
 }
 
@@ -711,7 +708,7 @@ function resetNpoSearch() {
 function renderHeaders(id, headers) {
   document.querySelector(`#${id} thead tr`).innerHTML = headers.map(h => `<th>${h}</th>`).join("");
 }
-function startHTML(msg) { return `<tr><td colspan="100%"><div class="empty-state"><span class="material-icons empty-icon" style="color:#2563eb;">touch_app</span><div class="empty-text">${msg}</div></div></td></tr>`; }
+function startHTML(msg) { return `<tr><td colspan="100%"><div class="empty-state"><span class="material-icons empty-icon" style="color:var(--primary); opacity:1;">touch_app</span><div class="empty-text">${msg}</div></div></td></tr>`; }
 function emptyHTML(msg) { return `<tr><td colspan="100%"><div class="empty-state"><span class="material-icons empty-icon">search_off</span><div class="empty-text">${msg}</div></div></td></tr>`; }
 function showSync(title, sub) {
   document.getElementById("sync-status-title").innerText = title;
