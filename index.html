@@ -135,7 +135,7 @@
     </div>
   </div>
 
-  <!-- SUGGESTED ORDER -->
+  <!-- SUGGESTED ORDER (DROPDOWN) -->
   <div id="suggested-section" class="app-section">
     <div class="section-header">
       <h2>Suggested Order</h2>
@@ -146,11 +146,9 @@
     </div>
     <div class="controls">
       <div class="input-group">
-        <div class="search-wrap">
-          <input list="suggDealerList" id="suggDealerInput" placeholder="Tap to Select Dealer..." oninput="toggleClearX(this)" onchange="filterSuggByDealer()" autocomplete="off">
-          <button class="clear-x" onclick="clearInput('suggDealerInput', resetSuggestedInputs)">×</button>
-        </div>
-        <datalist id="suggDealerList"></datalist>
+        <select id="suggDealerInput" class="form-select" onchange="filterSuggByDealer()">
+          <option value="">-- Select Dealer --</option>
+        </select>
       </div>
       <div id="suggRiskBanner" class="risk-banner"></div>
       <div class="action-bar">
@@ -189,7 +187,7 @@
         <button class="back-btn" onclick="goBackToHome()">Back</button>
       </div>
     </div>
-   <div class="controls">
+    <div class="controls">
       <div class="quick-pills">
         <button class="q-pill" id="qYesterday" onclick="setActQuickRange('yesterday')">Yesterday</button>
         <button class="q-pill" id="q7Days" onclick="setActQuickRange('7days')">Last 7 Days</button>
@@ -210,7 +208,7 @@
         <div class="count-label">Qty: <strong id="actTotalCount">0</strong></div>
         <div class="count-value-box" id="actTotalValue">₹0</div>
       </div>
-    </div>   
+    </div>
     <div class="table-wrapper">
       <table id="actTable">
         <thead><tr></tr></thead>
@@ -224,7 +222,7 @@
     </div>
   </div>
 
-  <!-- DEALER WISE STOCK -->
+  <!-- DEALER WISE STOCK (DROPDOWN) -->
   <div id="dealer-section" class="app-section">
     <div class="section-header">
       <h2>Dealer Wise Stock</h2>
@@ -235,11 +233,9 @@
     </div>
     <div class="controls">
       <div class="input-group">
-        <div class="search-wrap">
-          <input list="dealerList" id="dealerInput" placeholder="Type Dealer Name..." oninput="toggleClearX(this)" onchange="filterDealerTable()" autocomplete="off">
-          <button class="clear-x" onclick="clearInput('dealerInput', resetDealerInputs)">×</button>
-        </div>
-        <datalist id="dealerList"></datalist>
+        <select id="dealerInput" class="form-select" onchange="filterDealerTable()">
+          <option value="">-- Select Dealer --</option>
+        </select>
       </div>
       <div id="dealerStatsStrip" class="mini-stats-3" style="display:none;">
         <div class="stat-box">
@@ -427,7 +423,8 @@
       </table>
     </div>
   </div>
-<!-- ADMIN: MANAGE USERS -->
+
+  <!-- ADMIN: MANAGE USERS -->
   <div id="admin-users-section" class="app-section">
     <div class="section-header">
       <h2>Manage Users</h2>
@@ -501,8 +498,6 @@
     </div>
   </div>
 
-
-  
   <!-- MODAL -->
   <div id="customModal" class="modal-overlay">
     <div class="modal-box">
