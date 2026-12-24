@@ -576,7 +576,11 @@ function checkAndGo(btnName, cb) {
   }
   cb();
 }
-function goBackToHome() { hideAll(); currentScreen = "home"; document.getElementById("home-section").style.display = "flex"; }
+function goBackToHome() {
+  if (currentScreen !== "home") {
+    history.back(); // આ જૂના history entry ને સાફ કરી દેશે, નવો entry નહીં ઉમેરે!
+  }
+}
 function goBackToTargetMenu() { hideAll(); currentScreen = "target-menu"; document.getElementById("target-menu-section").style.display = "flex"; }
 function updateFooter() {
   const txt = APP.lastUpdate || "Not Synced";
