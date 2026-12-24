@@ -7,7 +7,7 @@
   <title>TSE Support App</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="./icon.png">
-<link rel="apple-touch-icon" href="./icon.png">
+  <link rel="apple-touch-icon" href="./icon.png">
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -15,14 +15,12 @@
 
   <!-- SMART SYNC OVERLAY -->
   <div id="sync-overlay">
-    <div class="pulse-ring">
-      <span class="material-icons">sync</span>
-    </div>
+    <div class="pulse-ring"><span class="material-icons">sync</span></div>
     <div id="sync-status-title">Checking Server...</div>
     <div id="sync-status-sub">Please wait a moment</div>
   </div>
 
-  <!-- LOGIN SECTION (DEVICE LOCK) -->
+  <!-- LOGIN SECTION -->
   <div id="login-section">
     <div class="login-card">
       <span class="material-icons logo-icon">verified_user</span>
@@ -42,9 +40,26 @@
         <h1>TSE Support App</h1>
         <div class="subtitle" id="user-greeting">Management Dashboard</div>
       </div>
-      <button class="logout-btn" onclick="confirmLogout()">
-        <span class="material-icons" style="font-size:16px;">logout</span> Logout
-      </button>
+      <div class="header-btns">
+        <button class="icon-btn" onclick="toggleDarkMode()" title="Toggle Dark Mode">
+          <span class="material-icons" id="darkModeIcon" style="font-size:20px;">dark_mode</span>
+        </button>
+        <button class="logout-btn" onclick="confirmLogout()">
+          <span class="material-icons" style="font-size:16px;">logout</span> Logout
+        </button>
+      </div>
+    </div>
+
+    <!-- LIVE SUMMARY STRIP -->
+    <div class="summary-strip">
+      <div class="summary-card">
+        <div class="summary-label">Total Activations</div>
+        <div class="summary-val" id="sumActCount">0</div>
+      </div>
+      <div class="summary-card alt">
+        <div class="summary-label">Suggested Items</div>
+        <div class="summary-val" id="sumSuggCount">0</div>
+      </div>
     </div>
 
     <div class="button-grid">
@@ -95,12 +110,18 @@
     </div>
     <div class="controls">
       <div class="input-group">
-        <input list="suggDealerList" id="suggDealerInput" placeholder="Tap to Select Dealer..." onchange="filterSuggByDealer()" autocomplete="off">
+        <div class="search-wrap">
+          <input list="suggDealerList" id="suggDealerInput" placeholder="Tap to Select Dealer..." oninput="toggleClearX(this)" onchange="filterSuggByDealer()" autocomplete="off">
+          <button class="clear-x" onclick="clearInput('suggDealerInput', resetSuggestedInputs)">×</button>
+        </div>
         <datalist id="suggDealerList"></datalist>
       </div>
-      <div class="copy-bar">
+      <div class="action-bar">
         <button id="copyOrderBtn" class="back-btn blue" style="display:none;" onclick="copySuggestedOrder()">
-          <span class="material-icons" style="font-size:15px;">content_copy</span> Copy Order
+          <span class="material-icons" style="font-size:15px;">content_copy</span> Copy
+        </button>
+        <button id="waOrderBtn" class="back-btn green" style="display:none;" onclick="shareOrderWhatsApp()">
+          <span class="material-icons" style="font-size:15px;">share</span> WhatsApp
         </button>
       </div>
     </div>
@@ -134,7 +155,10 @@
         <button class="go-btn" onclick="applyActFilters()">GO</button>
       </div>
       <div class="input-group">
-        <input type="text" id="actSearch" onkeyup="applyActFilters()" placeholder="Search IMEI, Model, Dealer..." autocomplete="off">
+        <div class="search-wrap">
+          <input type="text" id="actSearch" oninput="toggleClearX(this); applyActFilters();" placeholder="Search IMEI, Model, Dealer..." autocomplete="off">
+          <button class="clear-x" onclick="clearInput('actSearch', applyActFilters)">×</button>
+        </div>
       </div>
       <div class="count-box-wrapper">
         <div class="count-label">Activation Qty:</div>
@@ -165,7 +189,10 @@
     </div>
     <div class="controls">
       <div class="input-group">
-        <input list="dealerList" id="dealerInput" placeholder="Type Dealer Name..." onchange="filterDealerTable()" autocomplete="off">
+        <div class="search-wrap">
+          <input list="dealerList" id="dealerInput" placeholder="Type Dealer Name..." oninput="toggleClearX(this)" onchange="filterDealerTable()" autocomplete="off">
+          <button class="clear-x" onclick="clearInput('dealerInput', resetDealerInputs)">×</button>
+        </div>
         <datalist id="dealerList"></datalist>
       </div>
     </div>
@@ -188,7 +215,10 @@
     </div>
     <div class="controls">
       <div class="input-group">
-        <input list="modelList" id="modelInput" placeholder="Type Model Name..." onchange="filterModelTable()" autocomplete="off">
+        <div class="search-wrap">
+          <input list="modelList" id="modelInput" placeholder="Type Model Name..." oninput="toggleClearX(this)" onchange="filterModelTable()" autocomplete="off">
+          <button class="clear-x" onclick="clearInput('modelInput', resetModelInputs)">×</button>
+        </div>
         <datalist id="modelList"></datalist>
       </div>
     </div>
@@ -243,7 +273,10 @@
     </div>
     <div class="controls">
       <div class="input-group">
-        <input list="tgtList" id="tgtInput" placeholder="Type to Search..." onchange="filterTargetTable()" autocomplete="off">
+        <div class="search-wrap">
+          <input list="tgtList" id="tgtInput" placeholder="Type to Search..." oninput="toggleClearX(this)" onchange="filterTargetTable()" autocomplete="off">
+          <button class="clear-x" onclick="clearInput('tgtInput', resetTargetSearch)">×</button>
+        </div>
         <datalist id="tgtList"></datalist>
       </div>
     </div>
@@ -266,7 +299,10 @@
     </div>
     <div class="controls">
       <div class="input-group">
-        <input list="npoList" id="npoInput" placeholder="Type to Search..." onchange="filterNpoTable()" autocomplete="off">
+        <div class="search-wrap">
+          <input list="npoList" id="npoInput" placeholder="Type to Search..." oninput="toggleClearX(this)" onchange="filterNpoTable()" autocomplete="off">
+          <button class="clear-x" onclick="clearInput('npoInput', resetNpoSearch)">×</button>
+        </div>
         <datalist id="npoList"></datalist>
       </div>
     </div>
@@ -293,9 +329,9 @@
 
   <script src="app.js"></script>
   <script>
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js");
-  }
-</script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js");
+    }
+  </script>
 </body>
 </html>
