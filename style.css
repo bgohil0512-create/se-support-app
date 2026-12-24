@@ -199,14 +199,23 @@ body.dark-mode .menu-card.risk-card .material-icons { background: rgba(220,38,38
   position: absolute; right: 10px; background: none; border: none;
   color: var(--text-sec); font-size: 18px; line-height: 1; padding: 2px 4px; display: none;
 }
-input {
+input, .form-select {
   flex: 1; padding: 11px 13px; border: 1px solid var(--border); border-radius: 10px;
   font-size: 14px; font-family: 'Inter', sans-serif; outline: none;
   background: var(--surface); color: var(--text-main);
 }
-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+input:focus, .form-select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
 .date-group { display: flex; gap: 6px; margin-bottom: 8px; }
 .go-btn { background: var(--primary); color: #fff; border: none; padding: 0 18px; border-radius: 10px; font-weight: 700; }
+
+/* QUICK DATE PILLS */
+.quick-pills { display: flex; gap: 6px; margin-bottom: 8px; }
+.q-pill {
+  flex: 1; padding: 7px 6px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--text-main); font-size: 11.5px; font-weight: 700; text-align: center;
+}
+.q-pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
 
 /* STATS MINI CARDS */
 .mini-stats-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
@@ -272,49 +281,11 @@ tr:nth-child(even) { background-color: var(--surface-alt); }
 .page-btn:disabled { opacity: 0.4; }
 .page-info { font-size: 12px; font-weight: 600; }
 
-/* MODAL & TOAST */
-.modal-overlay {
-  position: fixed; inset: 0; z-index: 4000; display: none;
-  justify-content: center; align-items: center;
-  backdrop-filter: blur(8px); background: rgba(15,23,42,0.5);
-}
-.modal-box {
-  background: var(--surface); padding: 24px; border-radius: 20px;
-  width: 86%; max-width: 340px; text-align: center; box-shadow: 0 20px 30px rgba(0,0,0,0.22);
-}
-.modal-header { font-size: 18px; font-weight: 800; margin-bottom: 10px; color: var(--text-main); }
-.modal-body { font-size: 14px; color: var(--text-sec); margin-bottom: 20px; line-height: 1.5; }
-.modal-footer { display: flex; gap: 10px; }
-.modal-btn { flex: 1; padding: 11px; border-radius: 10px; border: none; font-weight: 600; }
-.modal-btn.primary { background: var(--primary); color: #fff; }
-.modal-btn.secondary { background: var(--surface-alt); color: var(--text-main); }
-
-.empty-state { padding: 50px 20px; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.empty-icon { font-size: 48px; color: var(--text-sec); opacity: 0.5; margin-bottom: 10px; }
-.empty-text { font-size: 14px; font-weight: 500; color: var(--text-sec); }
-
-#toast {
-  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-  background: var(--text-main); color: var(--bg-body); padding: 10px 18px;
-  border-radius: 30px; font-size: 13px; font-weight: 700; display: none; z-index: 5000;
-}
-
-/* QUICK DATE PILLS */
-.quick-pills { display: flex; gap: 6px; margin-bottom: 8px; }
-.q-pill {
-  flex: 1; padding: 7px 6px; border-radius: 8px;
-  border: 1px solid var(--border); background: var(--surface);
-  color: var(--text-main); font-size: 11.5px; font-weight: 700;
-  text-align: center;
-}
-.q-pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-
 /* ADMIN USER CARDS */
 .user-list { padding: 12px 16px 80px; overflow-y: auto; flex: 1; }
 .user-card {
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
-  box-shadow: var(--shadow-sm);
+  border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; box-shadow: var(--shadow-sm);
 }
 .user-card-top { display: flex; justify-content: space-between; align-items: center; }
 .user-name { font-size: 15px; font-weight: 800; color: var(--text-main); }
@@ -341,7 +312,7 @@ tr:nth-child(even) { background-color: var(--surface-alt); }
 /* PERMISSION TOGGLE FORM */
 .form-scroll { padding: 14px 16px 90px; overflow-y: auto; flex: 1; }
 .form-lbl { font-size: 11px; font-weight: 700; color: var(--text-sec); margin: 8px 0 4px; display: block; }
-.form-input, .form-select {
+.form-input {
   width: 100%; padding: 11px 12px; border: 1px solid var(--border);
   border-radius: 10px; background: var(--surface); color: var(--text-main);
   font-size: 14px; font-family: 'Inter', sans-serif; outline: none;
@@ -372,4 +343,29 @@ tr:nth-child(even) { background-color: var(--surface-alt); }
 input:checked + .slider { background-color: var(--primary); }
 input:checked + .slider:before { transform: translateX(18px); }
 
+/* MODAL & TOAST */
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 4000; display: none;
+  justify-content: center; align-items: center;
+  backdrop-filter: blur(8px); background: rgba(15,23,42,0.5);
+}
+.modal-box {
+  background: var(--surface); padding: 24px; border-radius: 20px;
+  width: 86%; max-width: 340px; text-align: center; box-shadow: 0 20px 30px rgba(0,0,0,0.22);
+}
+.modal-header { font-size: 18px; font-weight: 800; margin-bottom: 10px; color: var(--text-main); }
+.modal-body { font-size: 14px; color: var(--text-sec); margin-bottom: 20px; line-height: 1.5; }
+.modal-footer { display: flex; gap: 10px; }
+.modal-btn { flex: 1; padding: 11px; border-radius: 10px; border: none; font-weight: 600; }
+.modal-btn.primary { background: var(--primary); color: #fff; }
+.modal-btn.secondary { background: var(--surface-alt); color: var(--text-main); }
 
+.empty-state { padding: 50px 20px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.empty-icon { font-size: 48px; color: var(--text-sec); opacity: 0.5; margin-bottom: 10px; }
+.empty-text { font-size: 14px; font-weight: 500; color: var(--text-sec); }
+
+#toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  background: var(--text-main); color: var(--bg-body); padding: 10px 18px;
+  border-radius: 30px; font-size: 13px; font-weight: 700; display: none; z-index: 5000;
+}
