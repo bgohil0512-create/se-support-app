@@ -595,10 +595,20 @@ function getFormattedOrderText() {
 function openSuggestedSection() {
   hideAll(); pushNavState("suggested");
   document.getElementById("suggested-section").style.display = "flex";
-  const dealers = Array.from(new Set(APP.suggested.map(r => r.dealer))).sort();
-  document.getElementById("suggDealerInput").innerHTML =
-    `<option value="">-- Select Dealer --</option>` +
-    dealers.map(d => `<option value="${d}">${d}</option>`).join("");
+  const sel = document.getElementById("suggDealerInput");
+  sel.innerHTML = "";
+  const defOpt = document.createElement("option");
+  defOpt.value = "";
+  defOpt.textContent = "-- Select Dealer --";
+  sel.appendChild(defOpt);
+
+  const dealers = Array.from(new Set((APP.suggested || []).map(r => r.dealer).filter(Boolean))).sort();
+  dealers.forEach(d => {
+    const opt = document.createElement("option");
+    opt.value = d;
+    opt.textContent = d;
+    sel.appendChild(opt);
+  });
   resetSuggestedInputs();
 }
 function filterSuggByDealer() {
@@ -750,10 +760,21 @@ function resetActInputs() {
 function openDealerSection() {
   hideAll(); pushNavState("dealer");
   document.getElementById("dealer-section").style.display = "flex";
-  const dealers = Array.from(new Set(APP.raw.stock.rows.map(s => s[1]).filter(Boolean))).sort();
-  document.getElementById("dealerInput").innerHTML =
-    `<option value="">-- Select Dealer --</option>` +
-    dealers.map(d => `<option value="${d}">${d}</option>`).join("");
+  const sel = document.getElementById("dealerInput");
+  sel.innerHTML = "";
+  const defOpt = document.createElement("option");
+  defOpt.value = "";
+  defOpt.textContent = "-- Select Dealer --";
+  sel.appendChild(defOpt);
+
+  const rows = (APP.raw && APP.raw.stock && APP.raw.stock.rows) ? APP.raw.stock.rows : [];
+  const dealers = Array.from(new Set(rows.map(s => s[1]).filter(Boolean))).sort();
+  dealers.forEach(d => {
+    const opt = document.createElement("option");
+    opt.value = d;
+    opt.textContent = d;
+    sel.appendChild(opt);
+  });
   resetDealerInputs();
 }
 function filterDealerTable() {
