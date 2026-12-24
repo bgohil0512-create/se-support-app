@@ -205,8 +205,36 @@ input, .form-select {
   background: var(--surface); color: var(--text-main);
 }
 input:focus, .form-select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+select.form-select { width: 100%; min-height: 44px; cursor: pointer; }
 .date-group { display: flex; gap: 6px; margin-bottom: 8px; }
 .go-btn { background: var(--primary); color: #fff; border: none; padding: 0 18px; border-radius: 10px; font-weight: 700; }
+
+/* SEARCHABLE DROPDOWN COMBO */
+.combo-wrap { position: relative; flex: 1; width: 100%; }
+.combo-input {
+  width: 100%; padding: 11px 36px 11px 13px;
+  border: 1px solid var(--border); border-radius: 10px;
+  font-size: 14px; font-family: 'Inter', sans-serif;
+  background: var(--surface); color: var(--text-main); outline: none;
+}
+.combo-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+.combo-arrow {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  color: var(--text-sec); font-size: 20px; pointer-events: none;
+}
+.combo-list {
+  display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+  max-height: 240px; overflow-y: auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.18); z-index: 200;
+}
+.combo-item {
+  padding: 11px 14px; font-size: 13.5px; font-weight: 600;
+  color: var(--text-main); border-bottom: 1px solid var(--border); cursor: pointer;
+}
+.combo-item:last-child { border-bottom: none; }
+.combo-item:hover, .combo-item:active { background: var(--surface-alt); color: var(--primary); }
+.combo-empty { padding: 12px; font-size: 12.5px; color: var(--text-sec); text-align: center; }
 
 /* QUICK DATE PILLS */
 .quick-pills { display: flex; gap: 6px; margin-bottom: 8px; }
