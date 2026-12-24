@@ -1,4 +1,4 @@
-const CACHE_NAME = "tse-app-v3";
+const CACHE_NAME = "tse-app-v4";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,7 +8,6 @@ const ASSETS = [
   "./icon.png"
 ];
 
-// Install: નવી ફાઈલો કેશ કરીને તરત એક્ટિવેટ થાય
 self.addEventListener("install", e => {
   self.skipWaiting();
   e.waitUntil(
@@ -16,7 +15,6 @@ self.addEventListener("install", e => {
   );
 });
 
-// Activate: જૂની બધી જ કેશ ફાઈલો ઓટોમેટિક ડિલીટ થાય
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys().then(keys =>
@@ -28,7 +26,6 @@ self.addEventListener("activate", e => {
   self.clients.claim();
 });
 
-// Fetch (Network-First): ઓનલાઈન હોય તો હંમેશા નવો કોડ લાવે, ઓફલાઈન હોય તો જ કેશ વાપરે
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
   if (e.request.url.includes("script.google.com")) return;
