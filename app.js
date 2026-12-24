@@ -70,7 +70,7 @@ async function callAPI(payload) {
   return await res.json();
 }
 
-// --- MOBILE BACK BUTTON & EXIT CONFIRMATION ---
+// --- MOBILE BACK BUTTON (NO EXIT POPUP) ---
 function pushNavState(sectionName) {
   currentScreen = sectionName;
   history.pushState({ screen: sectionName }, "", "#" + sectionName);
@@ -82,9 +82,7 @@ function lockHomeState() {
 }
 
 window.addEventListener("popstate", function () {
-  if (allowAppExit) return;
-
-  // 1. Jo popup khullu hoy -> popup bandh karo
+  // 1. Jo koi popup khullu hoy -> popup bandh karo
   if (document.getElementById("customModal").style.display === "flex") {
     closePopup();
     history.pushState({ screen: currentScreen }, "", "#" + currentScreen);
@@ -106,18 +104,7 @@ window.addEventListener("popstate", function () {
     document.getElementById("home-section").style.display = "flex";
     return;
   }
-
-  // 4. Home Page par Back -> Exit Confirmation Popup
-  if (currentScreen === "home") {
-    history.pushState({ screen: "home" }, "", "#home");
-    openConfirmPopup("Exit App?", "Are you sure you want to close this app?", function () {
-      allowAppExit = true;
-      closePopup();
-      window.close();
-      // Fallback if browser blocks window.close()
-      location.replace("about:blank");
-    });
-  }
+  // 4. Home Page par Back dabavta seedhi app bandh thashe (koi popup nahi aave)
 });
 
 // --- INIT ---
