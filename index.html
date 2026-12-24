@@ -135,7 +135,7 @@
     </div>
   </div>
 
-  <!-- SUGGESTED ORDER (DROPDOWN) -->
+  <!-- SUGGESTED ORDER (SEARCHABLE COMBO) -->
   <div id="suggested-section" class="app-section">
     <div class="section-header">
       <h2>Suggested Order</h2>
@@ -146,9 +146,12 @@
     </div>
     <div class="controls">
       <div class="input-group">
-        <select id="suggDealerInput" class="form-select" onchange="filterSuggByDealer()">
-          <option value="">-- Select Dealer --</option>
-        </select>
+        <div class="combo-wrap">
+          <input type="text" id="suggDealerInput" class="combo-input" placeholder="Search or Select Dealer..." autocomplete="off"
+                 onfocus="openCombo('suggDealer')" oninput="filterCombo('suggDealer')">
+          <span class="material-icons combo-arrow">arrow_drop_down</span>
+          <div id="suggDealerComboList" class="combo-list"></div>
+        </div>
       </div>
       <div id="suggRiskBanner" class="risk-banner"></div>
       <div class="action-bar">
@@ -222,7 +225,7 @@
     </div>
   </div>
 
-  <!-- DEALER WISE STOCK (DROPDOWN) -->
+  <!-- DEALER WISE STOCK (SEARCHABLE COMBO) -->
   <div id="dealer-section" class="app-section">
     <div class="section-header">
       <h2>Dealer Wise Stock</h2>
@@ -233,9 +236,12 @@
     </div>
     <div class="controls">
       <div class="input-group">
-        <select id="dealerInput" class="form-select" onchange="filterDealerTable()">
-          <option value="">-- Select Dealer --</option>
-        </select>
+        <div class="combo-wrap">
+          <input type="text" id="dealerInput" class="combo-input" placeholder="Search or Select Dealer..." autocomplete="off"
+                 onfocus="openCombo('dealer')" oninput="filterCombo('dealer')">
+          <span class="material-icons combo-arrow">arrow_drop_down</span>
+          <div id="dealerComboList" class="combo-list"></div>
+        </div>
       </div>
       <div id="dealerStatsStrip" class="mini-stats-3" style="display:none;">
         <div class="stat-box">
@@ -266,7 +272,7 @@
     </div>
   </div>
 
-  <!-- MODEL WISE STOCK -->
+  <!-- MODEL WISE STOCK (SEARCHABLE COMBO) -->
   <div id="model-section" class="app-section">
     <div class="section-header">
       <h2>Model Wise Stock</h2>
@@ -277,11 +283,12 @@
     </div>
     <div class="controls">
       <div class="input-group">
-        <div class="search-wrap">
-          <input list="modelList" id="modelInput" placeholder="Type Model Name..." oninput="toggleClearX(this)" onchange="filterModelTable()" autocomplete="off">
-          <button class="clear-x" onclick="clearInput('modelInput', resetModelInputs)">×</button>
+        <div class="combo-wrap">
+          <input type="text" id="modelInput" class="combo-input" placeholder="Search or Select Model..." autocomplete="off"
+                 onfocus="openCombo('model')" oninput="filterCombo('model')">
+          <span class="material-icons combo-arrow">arrow_drop_down</span>
+          <div id="modelComboList" class="combo-list"></div>
         </div>
-        <datalist id="modelList"></datalist>
       </div>
       <div id="modelPriceStrip" class="count-box-wrapper" style="display:none;">
         <div class="count-label" id="modelPriceLabel">Model Price: ₹0</div>
