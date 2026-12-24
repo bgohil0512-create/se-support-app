@@ -1,6 +1,5 @@
 // ==========================================
 // TSE SUPPORT APP - FINAL MASTER APP.JS
-// (ADMIN PANEL + ROLE PERMISSIONS + ACTIVATION VALUE)
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycby0ARNN_MgSL7IgeNuVsROQP1BD-6S1CbnctXiJC-HbQQCTdUpoaIOujQTy3wW5m8vxPw/exec";
 
@@ -129,7 +128,7 @@ async function callAPI(payload) {
   return await res.json();
 }
 
-// --- MOBILE BACK BUTTON (NO EXIT POPUP) ---
+// --- MOBILE BACK BUTTON ---
 function pushNavState(sectionName) {
   currentScreen = sectionName;
   history.pushState({ screen: sectionName }, "", "#" + sectionName);
@@ -194,7 +193,7 @@ function recomputeAll() {
   APP.suggested = computeSuggestedOrders(APP.raw, APP.analytics.modelPriceMap);
 }
 
-// --- ANALYTICS ---
+// --- ANALYTICS (DP SHEET FIRST, STOCK AB FALLBACK) ---
 function computeAnalytics(raw) {
   const dealerMap = {};
   const modelPriceMap = {};
@@ -202,6 +201,15 @@ function computeAnalytics(raw) {
   let totalOutstanding = 0;
   let distStockValue = 0;
 
+  // 1. Load official DealerPrice from "DP" sheet (Col B: Model Name, Col C: DealerPrice)
+  if (raw && raw.dpMap) {
+    Object.keys(raw.dpMap).forEach(mName => {
+      const p = Number(raw.dpMap[mName]) || 0;
+      if (p > 0) modelPriceMap[normKey(mName)] = p;
+    });
+  }
+
+  // 2. Stock Sheet
   if (raw && raw.stock && raw.stock.rows) {
     raw.stock.rows.forEach(s => {
       const rawCode = String(s[0] || "").trim();
@@ -209,10 +217,14 @@ function computeAnalytics(raw) {
       const name = String(s[1] || "").trim();
       const qty = Number(s[2]) || 0;
       const model = String(s[3] || "").trim();
-      const price = Number(s[4]) || 0;
+      const abPrice = Number(s[4]) || 0;
+      const mKey = normKey(model);
 
-      if (model && price > 0) modelPriceMap[normKey(model)] = price;
-      const val = qty * price;
+      if (mKey && !modelPriceMap[mKey] && abPrice > 0) {
+        modelPriceMap[mKey] = abPrice;
+      }
+      const finalPrice = modelPriceMap[mKey] || abPrice || 0;
+      const val = qty * finalPrice;
       if (qty > 0) totalStockValue += val;
 
       if (key) {
@@ -225,7 +237,7 @@ function computeAnalytics(raw) {
     });
   }
 
-  // DSTOCK Value as DP (matched with Stock AG Model Name & AB Price)
+  // 3. DSTOCK Value as DP
   if (raw && raw.distRows) {
     raw.distRows.forEach(d => {
       const mKey = normKey(d[0]);
@@ -235,7 +247,7 @@ function computeAnalytics(raw) {
     });
   }
 
-  // Outstanding matched by Dealer Code
+  // 4. Outstanding matched by Dealer Code
   if (raw && raw.outstanding) {
     const outMap = raw.outstanding.map || {};
     const outList = raw.outstanding.list || [];
@@ -465,13 +477,11 @@ async function smartSync(forceDownload = false) {
   }
 }
 
-// --- SUGGESTED ORDER CALCULATION ---
+// --- SUGGESTED ORDER CALCULATION (NO Demo&dp) ---
 function computeSuggestedOrders(raw, stockPriceMap) {
   if (!raw || !raw.activation || !raw.stock) return [];
   const smartFilter = (raw.settings && raw.settings.smartFilter) ? raw.settings.smartFilter.toLowerCase() : "all";
   const distSet = new Set(raw.distAvailable || []);
-  const demoPriceMap = (raw.demo && raw.demo.priceMap) ? raw.demo.priceMap : {};
-  const demoAllocSet = new Set((raw.demo && raw.demo.alloc) ? raw.demo.alloc : []);
 
   const limitTime = Date.now() - (30 * 86400000);
   const salesMap = {};
@@ -495,21 +505,14 @@ function computeSuggestedOrders(raw, stockPriceMap) {
     }
   });
 
-  const allKeys = new Set([...Object.keys(salesMap), ...demoAllocSet]);
   const result = [];
-
-  allKeys.forEach(key => {
+  Object.keys(salesMap).forEach(key => {
     const [code, model] = key.split("|");
     const salesCount = salesMap[key] || 0;
     const reqSalesStock = Math.ceil((salesCount / 30) * 15);
-    const modelPrice = stockPriceMap[normKey(model)] || demoPriceMap[model] || 0;
-    let reqDemoStock = 0;
-    if (demoAllocSet.has(key)) reqDemoStock = (modelPrice > 30000) ? 1 : 5;
+    const modelPrice = stockPriceMap[normKey(model)] || 0;
     const currStock = stockMap[key] || 0;
-    const suggSales = reqSalesStock - currStock;
-    const suggDemo = reqDemoStock - currStock;
-    const finalQty = Math.max(suggSales, suggDemo);
-    const isDemo = (suggDemo > suggSales) && (suggDemo > 0);
+    const finalQty = reqSalesStock - currStock;
     const isDistAvailable = distSet.has(model);
 
     if (smartFilter === "stock" && !isDistAvailable) return;
@@ -517,8 +520,12 @@ function computeSuggestedOrders(raw, stockPriceMap) {
       result.push({
         dealerCode: code,
         dealer: dealerNameMap[code] || code,
-        model, price: modelPrice, qty: finalQty, amt: finalQty * modelPrice,
-        currStock, isDistAvailable, isDemo
+        model,
+        price: modelPrice,
+        qty: finalQty,
+        amt: finalQty * modelPrice,
+        currStock,
+        isDistAvailable
       });
     }
   });
@@ -576,7 +583,7 @@ function updateFooter() {
   document.getElementById("footer-update").innerHTML = `<span class="material-icons" style="font-size:13px;">update</span> Last Update: ${txt}`;
 }
 
-// --- 1. SUGGESTED ORDER ---
+// --- 1. SUGGESTED ORDER (DROPDOWN) ---
 function getFormattedOrderText() {
   const dealer = document.getElementById("suggDealerInput").value.trim();
   let total = 0;
@@ -589,7 +596,9 @@ function openSuggestedSection() {
   hideAll(); pushNavState("suggested");
   document.getElementById("suggested-section").style.display = "flex";
   const dealers = Array.from(new Set(APP.suggested.map(r => r.dealer))).sort();
-  document.getElementById("suggDealerList").innerHTML = dealers.map(d => `<option value="${d}">`).join("");
+  document.getElementById("suggDealerInput").innerHTML =
+    `<option value="">-- Select Dealer --</option>` +
+    dealers.map(d => `<option value="${d}">${d}</option>`).join("");
   resetSuggestedInputs();
 }
 function filterSuggByDealer() {
@@ -617,9 +626,8 @@ function filterSuggByDealer() {
   tbody.innerHTML = currentSuggList.map(r => {
     totalAmt += r.amt;
     const color = r.isDistAvailable ? "color:#dc2626; font-weight:800;" : "font-weight:600;";
-    const demoTag = r.isDemo ? ` <span style="color:#f59e0b;">(Demo)</span>` : "";
     return `<tr>
-      <td><div style="${color}">${r.model}${demoTag}</div><div class="sub-text">${r.price ? fmtINR(r.price) : "No Price"}</div></td>
+      <td><div style="${color}">${r.model}</div><div class="sub-text">${r.price ? fmtINR(r.price) : "No Price"}</div></td>
       <td style="text-align:center; color:var(--text-sec);">${r.currStock}</td>
       <td style="text-align:center; font-weight:800; color:var(--primary); font-size:14px;">${r.qty}</td>
       <td style="text-align:right; font-weight:700;">${r.amt ? fmtShortINR(r.amt) : "-"}</td>
@@ -639,7 +647,8 @@ function shareOrderWhatsApp() {
   window.open("https://wa.me/?text=" + encodeURIComponent(getFormattedOrderText()), "_blank");
 }
 function resetSuggestedInputs() {
-  const el = document.getElementById("suggDealerInput"); el.value = ""; toggleClearX(el);
+  const el = document.getElementById("suggDealerInput");
+  if (el) el.value = "";
   document.getElementById("copyOrderBtn").style.display = "none";
   document.getElementById("waOrderBtn").style.display = "none";
   document.getElementById("suggTotalValBox").style.display = "none";
@@ -648,7 +657,7 @@ function resetSuggestedInputs() {
   document.getElementById("suggTableBody").innerHTML = startHTML("Select a Dealer to View Order");
 }
 
-// --- 2. ACTIVATION REPORT (WITH QUICK DATE PILLS & VALUE) ---
+// --- 2. ACTIVATION REPORT ---
 function openReportSection() {
   hideAll(); pushNavState("activation");
   document.getElementById("report-section").style.display = "flex";
@@ -737,12 +746,14 @@ function resetActInputs() {
   updateActPagination();
 }
 
-// --- 3. DEALER WISE STOCK ---
+// --- 3. DEALER WISE STOCK (DROPDOWN) ---
 function openDealerSection() {
   hideAll(); pushNavState("dealer");
   document.getElementById("dealer-section").style.display = "flex";
   const dealers = Array.from(new Set(APP.raw.stock.rows.map(s => s[1]).filter(Boolean))).sort();
-  document.getElementById("dealerList").innerHTML = dealers.map(d => `<option value="${d}">`).join("");
+  document.getElementById("dealerInput").innerHTML =
+    `<option value="">-- Select Dealer --</option>` +
+    dealers.map(d => `<option value="${d}">${d}</option>`).join("");
   resetDealerInputs();
 }
 function filterDealerTable() {
@@ -761,7 +772,9 @@ function filterDealerTable() {
   } else { strip.style.display = "none"; }
   if (!rows.length) { tbody.innerHTML = emptyHTML("No Stock / Invalid Dealer"); return; }
   tbody.innerHTML = rows.map(r => {
-    const qty = Number(r[2]) || 0, model = r[3], price = Number(r[4]) || 0, val = qty * price;
+    const qty = Number(r[2]) || 0, model = r[3];
+    const price = APP.analytics.modelPriceMap[normKey(model)] || Number(r[4]) || 0;
+    const val = qty * price;
     return `<tr>
       <td><div style="font-weight:600;">${model}</div><div class="sub-text">${price ? fmtINR(price) : "No Price"}</div></td>
       <td style="text-align:center; font-weight:700;">${qty}</td>
@@ -770,9 +783,10 @@ function filterDealerTable() {
   }).join("");
 }
 function resetDealerInputs() {
-  const el = document.getElementById("dealerInput"); el.value = ""; toggleClearX(el);
+  const el = document.getElementById("dealerInput");
+  if (el) el.value = "";
   document.getElementById("dealerStatsStrip").style.display = "none";
-  document.getElementById("dealerTableBody").innerHTML = startHTML("Type to Search Dealer");
+  document.getElementById("dealerTableBody").innerHTML = startHTML("Select a Dealer to View Stock");
 }
 
 // --- 4. MODEL WISE STOCK ---
