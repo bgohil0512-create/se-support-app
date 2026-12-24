@@ -50,23 +50,43 @@
       </div>
     </div>
 
-    <!-- LIVE SUMMARY STRIP (4 CARDS) -->
+    <!-- LIVE SUMMARY STRIP -->
     <div class="summary-strip">
       <div class="summary-card">
-        <div class="summary-label">Total Activations</div>
-        <div class="summary-val" id="sumActCount">0</div>
+        <div class="summary-label">This Month Act</div>
+        <div class="summary-val" id="sumMonthAct">0</div>
       </div>
       <div class="summary-card alt">
-        <div class="summary-label">Suggested Items</div>
+        <div class="summary-label">Yesterday Act</div>
+        <div class="summary-val" id="sumYestAct">0</div>
+      </div>
+      <div class="summary-card purple" onclick="openSuggestedSummary()">
+        <div class="summary-label">Suggested Items (Tap)</div>
         <div class="summary-val" id="sumSuggCount">0</div>
       </div>
-      <div class="summary-card dark">
-        <div class="summary-label">Total Stock Value</div>
-        <div class="summary-val" id="sumStockVal">₹0</div>
-      </div>
-      <div class="summary-card risk" onclick="openOutstandingSection()" style="cursor:pointer;">
+      <div class="summary-card risk" onclick="openOutstandingSection()">
         <div class="summary-label">Risk Dealers</div>
         <div class="summary-val" id="sumRiskCount">0</div>
+      </div>
+    </div>
+
+    <!-- FINANCIAL OVERVIEW CARD -->
+    <div class="finance-card">
+      <div class="fin-row">
+        <span>Distributor Stock Value as DP</span>
+        <strong id="finDistStock">₹0</strong>
+      </div>
+      <div class="fin-row">
+        <span>Total Outstanding Value</span>
+        <strong id="finTotalOS">₹0</strong>
+      </div>
+      <div class="fin-row total">
+        <span>Total (Dist. Stock + OS)</span>
+        <strong id="finGrandTotal">₹0</strong>
+      </div>
+      <div class="fin-row market">
+        <span>Market Stock Value</span>
+        <strong id="finMarketStock">₹0</strong>
       </div>
     </div>
 
@@ -195,7 +215,7 @@
     </div>
   </div>
 
-  <!-- DEALER WISE STOCK (+ OUTSTANDING RISK) -->
+  <!-- DEALER WISE STOCK -->
   <div id="dealer-section" class="app-section">
     <div class="section-header">
       <h2>Dealer Wise Stock</h2>
@@ -241,7 +261,7 @@
     </div>
   </div>
 
-  <!-- MODEL WISE STOCK (+ PRICE) -->
+  <!-- MODEL WISE STOCK -->
   <div id="model-section" class="app-section">
     <div class="section-header">
       <h2>Model Wise Stock</h2>
@@ -277,7 +297,7 @@
     </div>
   </div>
 
-  <!-- OUTSTANDING & RISK REPORT -->
+  <!-- OUTSTANDING & RISK -->
   <div id="outstanding-section" class="app-section">
     <div class="section-header">
       <h2>Outstanding & Risk</h2>
