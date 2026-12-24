@@ -1,5 +1,5 @@
 // ==========================================
-// TSE SUPPORT APP - PRO EDITION (ALL UPGRADES)
+// TSE SUPPORT APP - PRO EDITION (PRICE + OUTSTANDING RISK)
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycby0ARNN_MgSL7IgeNuVsROQP1BD-6S1CbnctXiJC-HbQQCTdUpoaIOujQTy3wW5m8vxPw/exec";
 
@@ -11,14 +11,31 @@ let APP = {
   lastUpdate: "",
   config: {},
   raw: null,
-  suggested: []
+  suggested: [],
+  analytics: { dealerMap: {}, modelPriceMap: {}, riskList: [], totalStockValue: 0, riskCount: 0 }
 };
 
 let currentSuggList = [];
+let outFilterMode = "risk";
 let filteredActData = [], actPage = 1, actPerPage = 50;
 let filteredUpData = [], upPage = 1, upPerPage = 50;
 let debounceTimer = null;
 let currentScreen = "home";
+
+// --- CURRENCY FORMATTER ---
+function fmtINR(n) {
+  const num = Number(n) || 0;
+  const sign = num < 0 ? "-" : "";
+  return sign + "₹" + Math.abs(Math.round(num)).toLocaleString("en-IN");
+}
+function fmtShortINR(n) {
+  const abs = Math.abs(Number(n) || 0);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 10000000) return sign + "₹" + (abs / 10000000).toFixed(2) + "Cr";
+  if (abs >= 100000) return sign + "₹" + (abs / 100000).toFixed(2) + "L";
+  if (abs >= 1000) return sign + "₹" + (abs / 1000).toFixed(1) + "k";
+  return sign + "₹" + Math.round(abs);
+}
 
 // --- DARK MODE ---
 function applySavedTheme() {
@@ -34,18 +51,14 @@ function toggleDarkMode() {
   if (icon) icon.innerText = isDark ? "light_mode" : "dark_mode";
 }
 
-// --- SEARCH CLEAR (×) HELPERS ---
+// --- SEARCH CLEAR (×) ---
 function toggleClearX(inputEl) {
   const btn = inputEl.parentElement.querySelector(".clear-x");
   if (btn) btn.style.display = inputEl.value ? "block" : "none";
 }
 function clearInput(id, callback) {
   const el = document.getElementById(id);
-  if (el) {
-    el.value = "";
-    toggleClearX(el);
-    el.focus();
-  }
+  if (el) { el.value = ""; toggleClearX(el); el.focus(); }
   if (callback) callback();
 }
 
@@ -78,7 +91,7 @@ async function dbGet(key) {
   });
 }
 
-// --- DEVICE ID ---
+// --- DEVICE ID & API ---
 function getOrCreateDeviceId() {
   let id = localStorage.getItem(KEY_DEVICE);
   if (!id) {
@@ -87,28 +100,24 @@ function getOrCreateDeviceId() {
   }
   return id;
 }
-
 function getSavedUser() {
   try { return JSON.parse(localStorage.getItem(KEY_USER)); } catch (e) { return null; }
 }
-
 async function callAPI(payload) {
   const params = new URLSearchParams(payload).toString();
   const res = await fetch(`${API_URL}?${params}`);
   return await res.json();
 }
 
-// --- MOBILE BACK BUTTON (NO EXIT POPUP) ---
+// --- MOBILE BACK BUTTON ---
 function pushNavState(sectionName) {
   currentScreen = sectionName;
   history.pushState({ screen: sectionName }, "", "#" + sectionName);
 }
-
 function lockHomeState() {
   currentScreen = "home";
   history.replaceState({ screen: "home" }, "", "#home");
 }
-
 window.addEventListener("popstate", function () {
   if (document.getElementById("customModal").style.display === "flex") {
     closePopup();
@@ -138,7 +147,7 @@ window.onload = async function () {
   const cached = await dbGet("app_data");
   if (cached) {
     APP = cached;
-    APP.suggested = computeSuggestedOrders(APP.raw);
+    recomputeAll();
     applyButtonVisibility();
     updateFooter();
     updateSummaryStrip();
@@ -154,31 +163,86 @@ window.onload = async function () {
   }
 };
 
+function recomputeAll() {
+  APP.analytics = computeAnalytics(APP.raw);
+  APP.suggested = computeSuggestedOrders(APP.raw, APP.analytics.modelPriceMap);
+}
+
+// --- ANALYTICS: STOCK VALUE + OUTSTANDING RISK BY DEALER CODE ---
+function computeAnalytics(raw) {
+  const dealerMap = {};      // code -> { code, name, stockValue, outstanding, net }
+  const modelPriceMap = {};  // model -> price
+  let totalStockValue = 0;
+
+  if (raw && raw.stock && raw.stock.rows) {
+    raw.stock.rows.forEach(s => {
+      // [dCode, dName, qty, model, price]
+      const code = String(s[0] || "").trim();
+      const name = String(s[1] || "").trim();
+      const qty = Number(s[2]) || 0;
+      const model = String(s[3] || "").trim();
+      const price = Number(s[4]) || 0;
+
+      if (model && price > 0) modelPriceMap[model] = price;
+      const val = qty * price;
+      if (qty > 0) totalStockValue += val;
+
+      if (code) {
+        if (!dealerMap[code]) dealerMap[code] = { code, name: name || code, stockValue: 0, outstanding: 0, net: 0 };
+        if (name) dealerMap[code].name = name;
+        dealerMap[code].stockValue += val;
+      }
+    });
+  }
+
+  // Merge Outstanding by Dealer Code (B column)
+  if (raw && raw.outstanding) {
+    const outMap = raw.outstanding.map || {};
+    const outList = raw.outstanding.list || [];
+    const nameByCode = {};
+    outList.forEach(item => { if (item.code && item.name) nameByCode[item.code] = item.name; });
+
+    Object.keys(outMap).forEach(code => {
+      if (!dealerMap[code]) {
+        dealerMap[code] = { code, name: nameByCode[code] || code, stockValue: 0, outstanding: 0, net: 0 };
+      }
+      dealerMap[code].outstanding = Number(outMap[code]) || 0;
+    });
+  }
+
+  const riskList = [];
+  let riskCount = 0;
+  Object.values(dealerMap).forEach(d => {
+    d.net = d.stockValue - d.outstanding;
+    if (d.net < 0) riskCount++;
+    if (d.outstanding > 0 || d.stockValue > 0) riskList.push(d);
+  });
+
+  // Sort most negative (highest risk) first
+  riskList.sort((a, b) => a.net - b.net);
+  return { dealerMap, modelPriceMap, riskList, totalStockValue, riskCount };
+}
+
+function getDealerByName(name) {
+  const target = String(name || "").trim();
+  return Object.values(APP.analytics.dealerMap).find(d => d.name === target) || null;
+}
+
 function updateSummaryStrip() {
   const actCount = (APP.raw && APP.raw.activation && APP.raw.activation.rows) ? APP.raw.activation.rows.length : 0;
-  const suggCount = (APP.suggested) ? APP.suggested.length : 0;
-  const actEl = document.getElementById("sumActCount");
-  const suggEl = document.getElementById("sumSuggCount");
-  if (actEl) actEl.innerText = actCount;
-  if (suggEl) suggEl.innerText = suggCount;
+  const suggCount = APP.suggested ? APP.suggested.length : 0;
+  document.getElementById("sumActCount").innerText = actCount;
+  document.getElementById("sumSuggCount").innerText = suggCount;
+  document.getElementById("sumStockVal").innerText = fmtShortINR(APP.analytics.totalStockValue || 0);
+  document.getElementById("sumRiskCount").innerText = APP.analytics.riskCount || 0;
 }
 
-function showLogin() {
-  hideAll();
-  currentScreen = "login";
-  document.getElementById("login-section").style.display = "flex";
-}
-
-function showHome() {
-  hideAll();
-  document.getElementById("home-section").style.display = "flex";
-  lockHomeState();
-}
-
+function showLogin() { hideAll(); currentScreen = "login"; document.getElementById("login-section").style.display = "flex"; }
+function showHome() { hideAll(); document.getElementById("home-section").style.display = "flex"; lockHomeState(); }
 function hideAll() {
   [
     "login-section", "home-section", "suggested-section", "report-section",
-    "dealer-section", "model-section", "upgrade-section",
+    "dealer-section", "model-section", "outstanding-section", "upgrade-section",
     "target-menu-section", "target-detail-section", "npo-section"
   ].forEach(id => document.getElementById(id).style.display = "none");
 }
@@ -187,10 +251,7 @@ function hideAll() {
 async function doLogin() {
   const userId = document.getElementById("loginUserId").value.trim();
   const pin = document.getElementById("loginPin").value.trim();
-  if (!userId || !pin) {
-    openPopup("Required", "User ID ane PIN banne nakho.");
-    return;
-  }
+  if (!userId || !pin) { openPopup("Required", "User ID ane PIN banne nakho."); return; }
   const deviceId = getOrCreateDeviceId();
   showSync("Verifying Device...", "Checking your credentials");
   try {
@@ -206,7 +267,7 @@ async function doLogin() {
     }
   } catch (e) {
     hideSync();
-    openPopup("Error", "Server sathe connect nathi thayu. Internet check karo.");
+    openPopup("Error", "Server sathe connect nathi thayu.");
   }
 }
 
@@ -217,14 +278,11 @@ function confirmLogout() {
   });
 }
 
-// --- SMART AUTO-SYNC ---
+// --- SMART SYNC ---
 async function smartSync(forceDownload = false) {
   const user = getSavedUser();
   if (!user) { showLogin(); return; }
-  if (!navigator.onLine) {
-    if (forceDownload) openPopup("Offline", "Internet connection check karo.");
-    return;
-  }
+  if (!navigator.onLine) { if (forceDownload) openPopup("Offline", "Internet connection check karo."); return; }
 
   const deviceId = getOrCreateDeviceId();
   showSync("Checking Server...", "Comparing version for updates");
@@ -232,23 +290,18 @@ async function smartSync(forceDownload = false) {
   try {
     const check = await callAPI({ action: "check", userId: user.userId, pin: user.pin, deviceId });
     if (check.status === "auth_error") {
-      hideSync();
-      localStorage.removeItem(KEY_USER);
-      openPopup("Session Blocked", check.message || "Access revoked.");
-      showLogin();
-      return;
+      hideSync(); localStorage.removeItem(KEY_USER);
+      openPopup("Session Blocked", check.message || "Access revoked."); showLogin(); return;
     }
 
     if (check.status === "ok") {
       APP.config = check.config || {};
       applyButtonVisibility();
-
       const serverTime = check.lastUpdate || "";
       const hasNewData = !APP.raw || forceDownload || (serverTime !== APP.lastUpdate);
 
       if (!hasNewData) {
-        APP.lastUpdate = serverTime;
-        updateFooter();
+        APP.lastUpdate = serverTime; updateFooter();
         document.getElementById("sync-status-title").innerText = "You are Up to Date!";
         document.getElementById("sync-status-sub").innerText = "Opening latest data instantly...";
         await dbSet("app_data", { lastUpdate: APP.lastUpdate, config: APP.config, raw: APP.raw });
@@ -264,7 +317,7 @@ async function smartSync(forceDownload = false) {
         APP.lastUpdate = syncRes.lastUpdate;
         APP.config = syncRes.config || {};
         APP.raw = syncRes.data;
-        APP.suggested = computeSuggestedOrders(APP.raw);
+        recomputeAll();
         await dbSet("app_data", { lastUpdate: APP.lastUpdate, config: APP.config, raw: APP.raw });
         applyButtonVisibility();
         updateFooter();
@@ -272,26 +325,23 @@ async function smartSync(forceDownload = false) {
         hideSync();
         showToast("Data Updated Successfully!");
       } else {
-        hideSync();
-        openPopup("Sync Error", syncRes.message || "Update failed");
+        hideSync(); openPopup("Sync Error", syncRes.message || "Update failed");
       }
     } else {
-      hideSync();
-      openPopup("Error", check.message || "Check failed");
+      hideSync(); openPopup("Error", check.message || "Check failed");
     }
   } catch (e) {
-    hideSync();
-    if (forceDownload) openPopup("Connection Error", "Server response nathi aavyu.");
+    hideSync(); if (forceDownload) openPopup("Connection Error", "Server response nathi aavyu.");
   }
 }
 
-// --- CLIENT-SIDE SUGGESTED ORDER ---
-function computeSuggestedOrders(raw) {
+// --- SUGGESTED ORDER CALCULATION (USES STOCK AB PRICE) ---
+function computeSuggestedOrders(raw, stockPriceMap) {
   if (!raw || !raw.activation || !raw.stock) return [];
 
   const smartFilter = (raw.settings && raw.settings.smartFilter) ? raw.settings.smartFilter.toLowerCase() : "all";
   const distSet = new Set(raw.distAvailable || []);
-  const priceMap = (raw.demo && raw.demo.priceMap) ? raw.demo.priceMap : {};
+  const demoPriceMap = (raw.demo && raw.demo.priceMap) ? raw.demo.priceMap : {};
   const demoAllocSet = new Set((raw.demo && raw.demo.alloc) ? raw.demo.alloc : []);
 
   const limitTime = Date.now() - (30 * 86400000);
@@ -299,10 +349,7 @@ function computeSuggestedOrders(raw) {
   const dealerNameMap = {};
 
   raw.activation.rows.forEach(r => {
-    const rDate = r[4];
-    const code = String(r[5] || "").trim();
-    const model = String(r[3] || "").trim();
-    const name = r[2];
+    const rDate = r[4], code = String(r[5] || "").trim(), model = String(r[3] || "").trim(), name = r[2];
     if (rDate >= limitTime && code && model) {
       const key = code + "|" + model;
       salesMap[key] = (salesMap[key] || 0) + 1;
@@ -326,10 +373,10 @@ function computeSuggestedOrders(raw) {
     const [code, model] = key.split("|");
     const salesCount = salesMap[key] || 0;
     const reqSalesStock = Math.ceil((salesCount / 30) * 15);
+    const modelPrice = stockPriceMap[model] || demoPriceMap[model] || 0;
     let reqDemoStock = 0;
     if (demoAllocSet.has(key)) {
-      const price = priceMap[model] || 0;
-      reqDemoStock = (price > 30000) ? 1 : 5;
+      reqDemoStock = (modelPrice > 30000) ? 1 : 5;
     }
     const currStock = stockMap[key] || 0;
     const suggSales = reqSalesStock - currStock;
@@ -341,8 +388,15 @@ function computeSuggestedOrders(raw) {
     if (smartFilter === "stock" && !isDistAvailable) return;
     if (finalQty > 0) {
       result.push({
+        dealerCode: code,
         dealer: dealerNameMap[code] || code,
-        model, qty: finalQty, currStock, isDistAvailable, isDemo
+        model,
+        price: modelPrice,
+        qty: finalQty,
+        amt: finalQty * modelPrice,
+        currStock,
+        isDistAvailable,
+        isDemo
       });
     }
   });
@@ -359,6 +413,7 @@ function applyButtonVisibility() {
     "Activation Report": "btn-activation",
     "Dealer Wise Stock": "btn-dealer",
     "Model Wise Stock": "btn-model",
+    "Outstanding Risk": "btn-risk",
     "Target vs Achievement": "btn-target",
     "Upgrade Models": "btn-upgrade"
   };
@@ -374,45 +429,33 @@ function checkAndGo(btnName, cb) {
   if (!APP.raw) { openPopup("No Data", "Pela data sync kari lo."); return; }
   if (APP.config && APP.config[btnName]) {
     const status = String(APP.config[btnName].status).trim().toLowerCase();
-    if (status === "disable") {
-      openPopup("Maintenance", APP.config[btnName].msg || "Feature Disabled");
-      return;
-    }
+    if (status === "disable") { openPopup("Maintenance", APP.config[btnName].msg || "Feature Disabled"); return; }
     if (status === "hide") return;
   }
   cb();
 }
-
-function goBackToHome() {
-  hideAll();
-  currentScreen = "home";
-  document.getElementById("home-section").style.display = "flex";
-}
-
-function goBackToTargetMenu() {
-  hideAll();
-  currentScreen = "target-menu";
-  document.getElementById("target-menu-section").style.display = "flex";
-}
-
+function goBackToHome() { hideAll(); currentScreen = "home"; document.getElementById("home-section").style.display = "flex"; }
+function goBackToTargetMenu() { hideAll(); currentScreen = "target-menu"; document.getElementById("target-menu-section").style.display = "flex"; }
 function updateFooter() {
   const txt = APP.lastUpdate || "Not Synced";
   document.getElementById("footer-update").innerHTML = `<span class="material-icons" style="font-size:13px;">update</span> Last Update: ${txt}`;
 }
 
-// --- 1. SUGGESTED ORDER + COPY + WHATSAPP ---
+// --- 1. SUGGESTED ORDER (+ PRICE, ORDER VALUE & RISK ALERT) ---
 function getFormattedOrderText() {
   const dealer = document.getElementById("suggDealerInput").value.trim();
+  let total = 0;
   let text = `*Suggested Order*\nDealer: ${dealer}\n------------------\n`;
   currentSuggList.forEach(r => {
-    text += `${r.model} — Qty: ${r.qty} (Stock: ${r.currStock})\n`;
+    total += r.amt;
+    text += `${r.model} — Qty: ${r.qty} | ${fmtINR(r.amt)}\n`;
   });
+  text += `------------------\n*Total Est. Value: ${fmtINR(total)}*`;
   return text;
 }
 
 function openSuggestedSection() {
-  hideAll();
-  pushNavState("suggested");
+  hideAll(); pushNavState("suggested");
   document.getElementById("suggested-section").style.display = "flex";
   const dealers = Array.from(new Set(APP.suggested.map(r => r.dealer))).sort();
   document.getElementById("suggDealerList").innerHTML = dealers.map(d => `<option value="${d}">`).join("");
@@ -424,26 +467,49 @@ function filterSuggByDealer() {
   const tbody = document.getElementById("suggTableBody");
   const copyBtn = document.getElementById("copyOrderBtn");
   const waBtn = document.getElementById("waOrderBtn");
-  if (!dealer) {
-    copyBtn.style.display = "none";
-    waBtn.style.display = "none";
-    tbody.innerHTML = startHTML("Select a Dealer");
-    return;
-  }
+  const valBox = document.getElementById("suggTotalValBox");
+  const banner = document.getElementById("suggRiskBanner");
+
+  if (!dealer) { resetSuggestedInputs(); return; }
   currentSuggList = APP.suggested.filter(r => r.dealer === dealer);
-  if (!currentSuggList.length) {
-    copyBtn.style.display = "none";
-    waBtn.style.display = "none";
-    tbody.innerHTML = emptyHTML("No Order Suggestions");
-    return;
+
+  // Show Dealer Risk Banner if found
+  const dInfo = getDealerByName(dealer);
+  if (dInfo && (dInfo.outstanding > 0 || dInfo.net < 0)) {
+    banner.style.display = "block";
+    if (dInfo.net < 0) {
+      banner.className = "risk-banner danger";
+      banner.innerText = `RISK: Stock ${fmtShortINR(dInfo.stockValue)} | OS ${fmtShortINR(dInfo.outstanding)} | Net ${fmtShortINR(dInfo.net)}`;
+    } else {
+      banner.className = "risk-banner safe";
+      banner.innerText = `SAFE: Stock ${fmtShortINR(dInfo.stockValue)} | OS ${fmtShortINR(dInfo.outstanding)} | Net +${fmtShortINR(dInfo.net)}`;
+    }
+  } else {
+    banner.style.display = "none";
   }
+
+  if (!currentSuggList.length) {
+    copyBtn.style.display = "none"; waBtn.style.display = "none"; valBox.style.display = "none";
+    tbody.innerHTML = emptyHTML("No Order Suggestions"); return;
+  }
+
+  let totalAmt = 0;
+  tbody.innerHTML = currentSuggList.map(r => {
+    totalAmt += r.amt;
+    const color = r.isDistAvailable ? "color:#dc2626; font-weight:800;" : "font-weight:600;";
+    const demoTag = r.isDemo ? ` <span style="color:#f59e0b;">(Demo)</span>` : "";
+    return `<tr>
+      <td><div style="${color}">${r.model}${demoTag}</div><div class="sub-text">${r.price ? fmtINR(r.price) : "No Price"}</div></td>
+      <td style="text-align:center; color:var(--text-sec);">${r.currStock}</td>
+      <td style="text-align:center; font-weight:800; color:var(--primary); font-size:14px;">${r.qty}</td>
+      <td style="text-align:right; font-weight:700;">${r.amt ? fmtShortINR(r.amt) : "-"}</td>
+    </tr>`;
+  }).join("");
+
+  valBox.innerText = "Total: " + fmtINR(totalAmt);
+  valBox.style.display = "block";
   copyBtn.style.display = "flex";
   waBtn.style.display = "flex";
-  tbody.innerHTML = currentSuggList.map(r => {
-    const color = r.isDistAvailable ? "color:#dc2626; font-weight:800;" : "font-weight:500;";
-    const demoTag = r.isDemo ? `<div style="font-size:10px; color:#f59e0b; font-weight:600;">(Demo Model)</div>` : "";
-    return `<tr><td style="${color}">${r.model}${demoTag}</td><td style="text-align:center; color:var(--text-sec);">${r.currStock}</td><td style="text-align:center; font-weight:800; color:var(--primary); font-size:15px;">${r.qty}</td></tr>`;
-  }).join("");
 }
 
 function copySuggestedOrder() {
@@ -452,37 +518,31 @@ function copySuggestedOrder() {
   navigator.clipboard.writeText(text).then(() => showToast("Order Copied!"))
     .catch(() => openPopup("Copy Text", text.replace(/\n/g, "<br>")));
 }
-
 function shareOrderWhatsApp() {
   if (!currentSuggList.length) return;
-  const text = getFormattedOrderText();
-  window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+  window.open("https://wa.me/?text=" + encodeURIComponent(getFormattedOrderText()), "_blank");
 }
-
 function resetSuggestedInputs() {
-  const el = document.getElementById("suggDealerInput");
-  el.value = "";
-  toggleClearX(el);
+  const el = document.getElementById("suggDealerInput"); el.value = ""; toggleClearX(el);
   document.getElementById("copyOrderBtn").style.display = "none";
   document.getElementById("waOrderBtn").style.display = "none";
+  document.getElementById("suggTotalValBox").style.display = "none";
+  document.getElementById("suggRiskBanner").style.display = "none";
   currentSuggList = [];
   document.getElementById("suggTableBody").innerHTML = startHTML("Select a Dealer to View Order");
 }
 
 // --- 2. ACTIVATION REPORT ---
 function openReportSection() {
-  hideAll();
-  pushNavState("activation");
+  hideAll(); pushNavState("activation");
   document.getElementById("report-section").style.display = "flex";
   renderHeaders("actTable", APP.raw.activation.headers);
   resetActInputs();
 }
-
 function applyActFilters() {
   const sVal = document.getElementById("startDate").value;
   const eVal = document.getElementById("endDate").value;
   const q = document.getElementById("actSearch").value.toLowerCase();
-
   let temp = APP.raw.activation.rows;
   if (sVal && eVal) {
     if (sVal > eVal) { openPopup("Error", "Start Date moti chhe End Date karta."); return; }
@@ -497,12 +557,10 @@ function applyActFilters() {
       String(r[3]).toLowerCase().includes(q)
     );
   }
-  filteredActData = temp;
-  actPage = 1;
+  filteredActData = temp; actPage = 1;
   document.getElementById("actTotalCount").innerText = filteredActData.length;
   renderActTable();
 }
-
 function renderActTable() {
   const tbody = document.getElementById("actTableBody");
   if (!filteredActData.length) { tbody.innerHTML = emptyHTML("No Data Found"); updateActPagination(); return; }
@@ -511,10 +569,7 @@ function renderActTable() {
     .map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("");
   updateActPagination();
 }
-function changeActPage(dir) {
-  actPage += dir; renderActTable();
-  document.querySelector("#report-section .table-wrapper").scrollTop = 0;
-}
+function changeActPage(dir) { actPage += dir; renderActTable(); document.querySelector("#report-section .table-wrapper").scrollTop = 0; }
 function updateActPagination() {
   const total = Math.ceil(filteredActData.length / actPerPage) || 1;
   document.getElementById("actPageInfo").innerText = `Page ${actPage} / ${total}`;
@@ -522,8 +577,7 @@ function updateActPagination() {
   document.getElementById("actNextBtn").disabled = actPage === total;
 }
 function resetActInputs() {
-  document.getElementById("startDate").value = "";
-  document.getElementById("endDate").value = "";
+  document.getElementById("startDate").value = ""; document.getElementById("endDate").value = "";
   const s = document.getElementById("actSearch"); s.value = ""; toggleClearX(s);
   document.getElementById("actTotalCount").innerText = "0";
   filteredActData = []; actPage = 1;
@@ -531,12 +585,10 @@ function resetActInputs() {
   updateActPagination();
 }
 
-// --- 3. DEALER STOCK ---
+// --- 3. DEALER WISE STOCK (+ PRICE, VALUE & OUTSTANDING RISK) ---
 function openDealerSection() {
-  hideAll();
-  pushNavState("dealer");
+  hideAll(); pushNavState("dealer");
   document.getElementById("dealer-section").style.display = "flex";
-  renderHeaders("dealerTable", APP.raw.stock.headers.dealer);
   const dealers = Array.from(new Set(APP.raw.stock.rows.map(s => s[1]).filter(Boolean))).sort();
   document.getElementById("dealerList").innerHTML = dealers.map(d => `<option value="${d}">`).join("");
   resetDealerInputs();
@@ -544,24 +596,45 @@ function openDealerSection() {
 function filterDealerTable() {
   const d = document.getElementById("dealerInput").value.trim();
   const tbody = document.getElementById("dealerTableBody");
-  if (!d) { tbody.innerHTML = startHTML("Type Dealer Name"); return; }
+  const strip = document.getElementById("dealerStatsStrip");
+  if (!d) { resetDealerInputs(); return; }
+
   const rows = APP.raw.stock.rows
     .filter(s => s[1] === d && Number(s[2]) !== 0)
     .sort((a, b) => (a[3] || "").localeCompare(b[3] || ""));
+
+  const info = getDealerByName(d);
+  if (info) {
+    strip.style.display = "grid";
+    document.getElementById("dStockVal").innerText = fmtShortINR(info.stockValue);
+    document.getElementById("dOutVal").innerText = fmtShortINR(info.outstanding);
+    document.getElementById("dNetVal").innerText = (info.net > 0 ? "+" : "") + fmtShortINR(info.net);
+    const netBox = document.getElementById("dNetBox");
+    netBox.className = "stat-box " + (info.net < 0 ? "danger" : "safe");
+  } else {
+    strip.style.display = "none";
+  }
+
   if (!rows.length) { tbody.innerHTML = emptyHTML("No Stock / Invalid Dealer"); return; }
-  tbody.innerHTML = rows.map(r => `<tr><td>${r[2]}</td><td>${r[3]}</td></tr>`).join("");
+  tbody.innerHTML = rows.map(r => {
+    const qty = Number(r[2]) || 0, model = r[3], price = Number(r[4]) || 0, val = qty * price;
+    return `<tr>
+      <td><div style="font-weight:600;">${model}</div><div class="sub-text">${price ? fmtINR(price) : "No Price"}</div></td>
+      <td style="text-align:center; font-weight:700;">${qty}</td>
+      <td style="text-align:right; font-weight:700; color:var(--primary);">${val ? fmtShortINR(val) : "-"}</td>
+    </tr>`;
+  }).join("");
 }
 function resetDealerInputs() {
   const el = document.getElementById("dealerInput"); el.value = ""; toggleClearX(el);
+  document.getElementById("dealerStatsStrip").style.display = "none";
   document.getElementById("dealerTableBody").innerHTML = startHTML("Type to Search Dealer");
 }
 
-// --- 4. MODEL STOCK ---
+// --- 4. MODEL WISE STOCK (+ PRICE & VALUE) ---
 function openModelSection() {
-  hideAll();
-  pushNavState("model");
+  hideAll(); pushNavState("model");
   document.getElementById("model-section").style.display = "flex";
-  renderHeaders("modelTable", APP.raw.stock.headers.model);
   const models = Array.from(new Set(APP.raw.stock.rows.map(s => s[3]).filter(Boolean))).sort();
   document.getElementById("modelList").innerHTML = models.map(m => `<option value="${m}">`).join("");
   resetModelInputs();
@@ -569,20 +642,83 @@ function openModelSection() {
 function filterModelTable() {
   const m = document.getElementById("modelInput").value.trim();
   const tbody = document.getElementById("modelTableBody");
-  if (!m) { tbody.innerHTML = startHTML("Select Model"); return; }
+  const strip = document.getElementById("modelPriceStrip");
+  if (!m) { resetModelInputs(); return; }
+
   const rows = APP.raw.stock.rows.filter(s => s[3] === m && Number(s[2]) !== 0);
-  if (!rows.length) { tbody.innerHTML = emptyHTML("No Stock"); return; }
-  tbody.innerHTML = rows.map(r => `<tr><td>${r[3]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+  if (!rows.length) { strip.style.display = "none"; tbody.innerHTML = emptyHTML("No Stock"); return; }
+
+  const price = APP.analytics.modelPriceMap[m] || Number(rows[0][4]) || 0;
+  let totalQty = 0;
+  rows.forEach(r => totalQty += Number(r[2]) || 0);
+  strip.style.display = "flex";
+  document.getElementById("modelPriceLabel").innerText = "Model Price: " + fmtINR(price);
+  document.getElementById("modelTotalQtyVal").innerText = `${totalQty} pcs`;
+
+  tbody.innerHTML = rows.map(r => {
+    const qty = Number(r[2]) || 0, val = qty * price;
+    return `<tr>
+      <td style="font-weight:600;">${r[1]}</td>
+      <td style="text-align:center; font-weight:700;">${qty}</td>
+      <td style="text-align:right; font-weight:700; color:var(--primary);">${val ? fmtShortINR(val) : "-"}</td>
+    </tr>`;
+  }).join("");
 }
 function resetModelInputs() {
   const el = document.getElementById("modelInput"); el.value = ""; toggleClearX(el);
+  document.getElementById("modelPriceStrip").style.display = "none";
   document.getElementById("modelTableBody").innerHTML = startHTML("Search Model");
 }
 
-// --- 5. UPGRADE MODELS ---
+// --- 5. OUTSTANDING & RISK REPORT ---
+function openOutstandingSection() {
+  hideAll(); pushNavState("outstanding");
+  document.getElementById("outstanding-section").style.display = "flex";
+  outFilterMode = "risk";
+  updateOutPills();
+  resetOutInputs();
+}
+function setOutFilter(mode) {
+  outFilterMode = mode;
+  updateOutPills();
+  renderOutstandingTable();
+}
+function updateOutPills() {
+  document.getElementById("pillRisk").className = "pill-btn" + (outFilterMode === "risk" ? " risk-active" : "");
+  document.getElementById("pillAll").className = "pill-btn" + (outFilterMode === "all" ? " active" : "");
+}
+function renderOutstandingTable() {
+  const q = (document.getElementById("outSearch").value || "").toLowerCase();
+  let list = APP.analytics.riskList || [];
+  if (outFilterMode === "risk") list = list.filter(d => d.net < 0);
+  if (q) list = list.filter(d => d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q));
+
+  document.getElementById("outCountLabel").innerText = `${list.length} Dealers`;
+  const tbody = document.getElementById("outTableBody");
+  if (!list.length) {
+    tbody.innerHTML = emptyHTML(outFilterMode === "risk" ? "No Risk Dealers!" : "No Data Found");
+    return;
+  }
+  tbody.innerHTML = list.map(d => {
+    const netColor = d.net < 0 ? "color:#dc2626;" : "color:#16a34a;";
+    return `<tr>
+      <td><div style="font-weight:700;">${d.name}</div><div class="sub-text">${d.code}</div></td>
+      <td style="text-align:right;">
+        <div style="font-weight:600;">${fmtShortINR(d.stockValue)}</div>
+        <div class="sub-text">OS: ${fmtShortINR(d.outstanding)}</div>
+      </td>
+      <td style="text-align:right; font-weight:800; ${netColor}">${(d.net > 0 ? "+" : "") + fmtShortINR(d.net)}</td>
+    </tr>`;
+  }).join("");
+}
+function resetOutInputs() {
+  const el = document.getElementById("outSearch"); el.value = ""; toggleClearX(el);
+  renderOutstandingTable();
+}
+
+// --- 6. UPGRADE MODELS ---
 function openUpgradeSection() {
-  hideAll();
-  pushNavState("upgrade");
+  hideAll(); pushNavState("upgrade");
   document.getElementById("upgrade-section").style.display = "flex";
   const h = APP.raw.upgrade.headers;
   const mapIdx = [3, 0, 1, 2], ids = ["upSearchD", "upSearchA", "upSearchB", "upSearchC"], lists = ["listD", "listA", "listB", "listC"];
@@ -613,11 +749,7 @@ function populateUpgradeLists(rows) {
 }
 function renderUpgradeTable() {
   const tbody = document.getElementById("upgradeTableBody");
-  if (!filteredUpData.length) {
-    tbody.innerHTML = emptyHTML("No Matches");
-    document.getElementById("pageInfo").innerText = "0 / 0";
-    return;
-  }
+  if (!filteredUpData.length) { tbody.innerHTML = emptyHTML("No Matches"); document.getElementById("pageInfo").innerText = "0 / 0"; return; }
   const start = (upPage - 1) * upPerPage;
   tbody.innerHTML = filteredUpData.slice(start, start + upPerPage)
     .map(r => `<tr><td>${r[3]}</td><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
@@ -626,22 +758,16 @@ function renderUpgradeTable() {
   document.getElementById("prevBtn").disabled = upPage === 1;
   document.getElementById("nextBtn").disabled = upPage === total;
 }
-function changeUpgradePage(dir) {
-  upPage += dir; renderUpgradeTable();
-  document.querySelector("#upgrade-section .table-wrapper").scrollTop = 0;
-}
+function changeUpgradePage(dir) { upPage += dir; renderUpgradeTable(); document.querySelector("#upgrade-section .table-wrapper").scrollTop = 0; }
 function resetUpgradeInputs() {
-  ["upSearchA", "upSearchB", "upSearchC", "upSearchD"].forEach(id => {
-    const el = document.getElementById(id); if (el) el.value = "";
-  });
+  ["upSearchA", "upSearchB", "upSearchC", "upSearchD"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
   filteredUpData = APP.raw.upgrade.rows; upPage = 1;
   populateUpgradeLists(filteredUpData); renderUpgradeTable();
 }
 
-// --- 6. TARGET & NPO ---
+// --- 7. TARGET & NPO ---
 function openTargetMenu() {
-  hideAll();
-  pushNavState("target-menu");
+  hideAll(); pushNavState("target-menu");
   document.getElementById("target-menu-section").style.display = "flex";
   const container = document.getElementById("target-btn-container");
   container.innerHTML = "";
@@ -658,8 +784,7 @@ function openTargetMenu() {
   });
 }
 function openTargetDetail(title) {
-  hideAll();
-  pushNavState("target-detail");
+  hideAll(); pushNavState("target-detail");
   document.getElementById("target-detail-section").style.display = "flex";
   document.getElementById("tgt-header-title").innerText = title || "Detail Report";
   const th = document.querySelector("#targetTable thead th:first-child");
@@ -681,10 +806,8 @@ function resetTargetSearch() {
   const el = document.getElementById("tgtInput"); el.value = ""; toggleClearX(el);
   document.getElementById("targetTableBody").innerHTML = startHTML("Select Name from List");
 }
-
 function openNpoSection() {
-  hideAll();
-  pushNavState("npo");
+  hideAll(); pushNavState("npo");
   document.getElementById("npo-section").style.display = "flex";
   document.getElementById("npoList").innerHTML = APP.raw.npo.data.map(r => `<option value="${r.key}">`).join("");
   resetNpoSearch();
@@ -725,8 +848,7 @@ function openPopup(t, m) {
 function openConfirmPopup(t, m, onYes) {
   document.getElementById("popupTitle").innerText = t;
   document.getElementById("popupMessage").innerHTML = m;
-  const f = document.getElementById("modalFooter");
-  f.innerHTML = "";
+  const f = document.getElementById("modalFooter"); f.innerHTML = "";
   const c = document.createElement("button"); c.className = "modal-btn secondary"; c.innerText = "Cancel"; c.onclick = closePopup;
   const y = document.createElement("button"); y.className = "modal-btn primary"; y.innerText = "Yes"; y.onclick = () => { closePopup(); onYes(); };
   f.appendChild(c); f.appendChild(y);
@@ -734,8 +856,6 @@ function openConfirmPopup(t, m, onYes) {
 }
 function closePopup() { document.getElementById("customModal").style.display = "none"; }
 function showToast(msg) {
-  const t = document.getElementById("toast");
-  t.innerText = msg;
-  t.style.display = "block";
+  const t = document.getElementById("toast"); t.innerText = msg; t.style.display = "block";
   setTimeout(() => t.style.display = "none", 2200);
 }
