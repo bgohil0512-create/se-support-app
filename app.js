@@ -174,7 +174,7 @@ async function callAPI(payload) {
   return await res.json();
 }
 
-// --- MOBILE BACK BUTTON (CLEAN HISTORY) ---
+// --- MOBILE BACK BUTTON ---
 function pushNavState(sectionName) {
   currentScreen = sectionName;
   history.pushState({ screen: sectionName }, "", "#" + sectionName);
@@ -707,12 +707,26 @@ function resetSuggestedInputs() {
   document.getElementById("suggTableBody").innerHTML = startHTML("Search or Select a Dealer");
 }
 
-// --- 2. ACTIVATION REPORT ---
+// --- 2. ACTIVATION REPORT (COMPACT + YESTERDAY DIRECT) ---
 function openReportSection() {
   hideAll(); pushNavState("activation");
   document.getElementById("report-section").style.display = "flex";
   renderHeaders("actTable", APP.raw.activation.headers);
   resetActInputs();
+}
+function openYesterdayActivation() {
+  checkAndGo("Activation Report", () => {
+    openReportSection();
+    setActQuickRange("yesterday");
+  });
+}
+function toggleActDatePanel(forceState) {
+  const panel = document.getElementById("actDatePanel");
+  if (!panel) return;
+  const shouldOpen = (typeof forceState === "boolean")
+    ? forceState
+    : (panel.style.display !== "block");
+  panel.style.display = shouldOpen ? "block" : "none";
 }
 function clearQuickPills() {
   ["qYesterday", "q7Days", "qMonth"].forEach(id => {
@@ -738,6 +752,7 @@ function setActQuickRange(type) {
   document.getElementById("startDate").value = toYMD(start);
   document.getElementById("endDate").value = toYMD(end);
   applyActFilters();
+  toggleActDatePanel(false);
 }
 function applyActFilters() {
   const sVal = document.getElementById("startDate").value;
@@ -785,6 +800,7 @@ function updateActPagination() {
 }
 function resetActInputs() {
   clearQuickPills();
+  toggleActDatePanel(false);
   document.getElementById("startDate").value = "";
   document.getElementById("endDate").value = "";
   const s = document.getElementById("actSearch"); s.value = ""; toggleClearX(s);
@@ -792,7 +808,7 @@ function resetActInputs() {
   const valEl = document.getElementById("actTotalValue");
   if (valEl) valEl.innerText = "₹0";
   filteredActData = []; actPage = 1;
-  document.getElementById("actTableBody").innerHTML = startHTML("Select Date Range & Click GO");
+  document.getElementById("actTableBody").innerHTML = startHTML("Tap 'Date ▾' & Select Range");
   updateActPagination();
 }
 
@@ -869,7 +885,7 @@ function resetModelInputs() {
   document.getElementById("modelTableBody").innerHTML = startHTML("Search or Select Model");
 }
 
-// --- 5. OUTSTANDING & RISK ---
+// --- 5. OUTSTANDING & RISK (3 TABS + DEALER_OS IMAGE SHARE) ---
 function openOutstandingSection() {
   hideAll(); pushNavState("outstanding");
   document.getElementById("outstanding-section").style.display = "flex";
@@ -879,9 +895,77 @@ function setOutFilter(mode) { outFilterMode = mode; updateOutPills(); renderOuts
 function updateOutPills() {
   document.getElementById("pillRisk").className = "pill-btn" + (outFilterMode === "risk" ? " risk-active" : "");
   document.getElementById("pillAll").className = "pill-btn" + (outFilterMode === "all" ? " active" : "");
+  const dosBtn = document.getElementById("pillDos");
+  if (dosBtn) dosBtn.className = "pill-btn" + (outFilterMode === "dos" ? " active" : "");
+}
+function toggleDosCard(idx) {
+  const el = document.getElementById("dosBills_" + idx);
+  if (el) el.style.display = (el.style.display === "block") ? "none" : "block";
 }
 function renderOutstandingTable() {
   const q = (document.getElementById("outSearch").value || "").toLowerCase();
+  const tableWrap = document.querySelector("#outstanding-section .table-wrapper");
+  const dosBox = document.getElementById("dosListContainer");
+
+  if (outFilterMode === "dos") {
+    if (tableWrap) tableWrap.style.display = "none";
+    if (dosBox) dosBox.style.display = "block";
+
+    const dos = (APP.raw && APP.raw.dealerOs) ? APP.raw.dealerOs : { asOnDate: "", parties: [] };
+    let parties = dos.parties || [];
+    if (q) parties = parties.filter(p => p.name.toLowerCase().includes(q));
+
+    window._currentDosParties = parties;
+    window._currentDosDate = dos.asOnDate || "";
+
+    document.getElementById("outCountLabel").innerText = `${parties.length} Parties`;
+    if (!parties.length) {
+      dosBox.innerHTML = `<div class="empty-state"><div class="empty-text">No Outstanding Data Found</div></div>`;
+      return;
+    }
+
+    let html = dos.asOnDate ? `<div style="font-size:11.5px; font-weight:700; color:var(--primary); text-align:center; margin-bottom:8px;">${dos.asOnDate}</div>` : "";
+    html += parties.map((p, idx) => {
+      const billsHtml = (p.bills || []).map(b => {
+        const dueCls = b.dueDays >= 11 ? "dos-due-red" : "";
+        return `<div class="dos-bill-row">
+          <div>
+            <div style="font-weight:700;">${b.billNo} <span style="color:var(--text-sec); font-weight:500;">• ${b.billDate}</span></div>
+            <div class="sub-text ${dueCls}">${b.dueDays} Days</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-weight:700;">${fmtINR(b.billAmt)}</div>
+            <div class="sub-text">Bal: ${fmtINR(b.balAmt)}</div>
+          </div>
+        </div>`;
+      }).join("");
+
+      return `<div class="dos-card">
+        <div class="dos-head" onclick="toggleDosCard(${idx})">
+          <div>
+            <div class="dos-name">${p.name}</div>
+            <div class="dos-sub">${p.bills.length} Bill(s) • Max ${p.maxDue} Days ▾</div>
+          </div>
+          <div class="dos-amt">${fmtINR(p.totalBal)}</div>
+        </div>
+        <div class="dos-bills" id="dosBills_${idx}">
+          <div class="dos-share-bar">
+            <button class="dos-wa-btn" onclick="event.stopPropagation(); shareDosAsImage(${idx});">
+              <span class="material-icons" style="font-size:15px;">share</span> Share Image
+            </button>
+          </div>
+          ${billsHtml}
+        </div>
+      </div>`;
+    }).join("");
+
+    dosBox.innerHTML = html;
+    return;
+  }
+
+  if (tableWrap) tableWrap.style.display = "block";
+  if (dosBox) dosBox.style.display = "none";
+
   let list = APP.analytics.riskList || [];
   if (outFilterMode === "risk") list = list.filter(d => d.net < 0);
   if (q) list = list.filter(d => d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q));
@@ -896,6 +980,91 @@ function renderOutstandingTable() {
       <td style="text-align:right; font-weight:800; ${netColor}">${(d.net > 0 ? "+" : "") + fmtShortINR(d.net)}</td>
     </tr>`;
   }).join("");
+}
+
+async function shareDosAsImage(idx) {
+  const parties = window._currentDosParties || [];
+  const p = parties[idx];
+  if (!p) return;
+
+  if (typeof html2canvas === "undefined") {
+    openPopup("Error", "Image generator load nathi thayu. Internet check karo.");
+    return;
+  }
+
+  showSync("Creating Image...", p.name);
+
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "position:fixed; left:-9999px; top:0; width:420px; background:#ffffff; color:#0f172a; font-family:Inter,Arial,sans-serif; padding:18px; border:1px solid #cbd5e1; border-radius:12px;";
+
+  const rowsHtml = (p.bills || []).map(b => `
+    <tr style="border-bottom:1px solid #e2e8f0;">
+      <td style="padding:7px 4px; font-weight:700; font-size:11px;">${b.billNo}</td>
+      <td style="padding:7px 4px; font-size:11px; color:#475569;">${b.billDate}</td>
+      <td style="padding:7px 4px; font-size:11px; text-align:center; font-weight:800; color:${b.dueDays >= 11 ? '#dc2626' : '#0f172a'};">${b.dueDays}</td>
+      <td style="padding:7px 4px; font-size:11px; text-align:right;">${fmtINR(b.billAmt)}</td>
+      <td style="padding:7px 4px; font-size:11px; text-align:right; font-weight:700;">${fmtINR(b.balAmt)}</td>
+    </tr>
+  `).join("");
+
+  wrap.innerHTML = `
+    <div style="background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; padding:12px 14px; border-radius:10px; margin-bottom:12px;">
+      <div style="font-size:11px; opacity:0.9; font-weight:600; text-transform:uppercase;">Outstanding Statement</div>
+      <div style="font-size:16px; font-weight:800; margin-top:2px;">${p.name}</div>
+      ${window._currentDosDate ? `<div style="font-size:11px; margin-top:4px; opacity:0.95;">${window._currentDosDate}</div>` : ""}
+    </div>
+    <table style="width:100%; border-collapse:collapse; margin-bottom:12px;">
+      <thead>
+        <tr style="background:#f1f5f9; border-bottom:2px solid #cbd5e1;">
+          <th style="padding:7px 4px; font-size:10px; text-align:left; color:#334155;">Bill No</th>
+          <th style="padding:7px 4px; font-size:10px; text-align:left; color:#334155;">Date</th>
+          <th style="padding:7px 4px; font-size:10px; text-align:center; color:#334155;">Days</th>
+          <th style="padding:7px 4px; font-size:10px; text-align:right; color:#334155;">Bill Amt</th>
+          <th style="padding:7px 4px; font-size:10px; text-align:right; color:#334155;">Balance</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <div style="display:flex; justify-content:space-between; align-items:center; background:#fef2f2; border:1px solid #fecaca; padding:10px 12px; border-radius:8px;">
+      <div style="font-size:12px; font-weight:700; color:#991b1b;">Total Outstanding (${p.bills.length} Bills)</div>
+      <div style="font-size:17px; font-weight:800; color:#dc2626;">${fmtINR(p.totalBal)}</div>
+    </div>
+    <div style="font-size:9.5px; color:#64748b; text-align:center; margin-top:10px;">Generated via TSE Support App</div>
+  `;
+
+  document.body.appendChild(wrap);
+
+  try {
+    const canvas = await html2canvas(wrap, { scale: 2, backgroundColor: "#ffffff" });
+    document.body.removeChild(wrap);
+    hideSync();
+
+    const safeName = p.name.replace(/[^a-zA-Z0-9]/g, "_").substring(0, 25);
+    const fileName = `OS_${safeName}.png`;
+
+    canvas.toBlob(async blob => {
+      const file = new File([blob], fileName, { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: `${p.name} - Outstanding`,
+            text: `*${p.name}*\nTotal Outstanding: ${fmtINR(p.totalBal)}\n${window._currentDosDate}`
+          });
+          return;
+        } catch (err) {}
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = fileName;
+      a.click();
+      showToast("Image Downloaded! Share on WhatsApp.");
+    }, "image/png");
+  } catch (e) {
+    if (wrap.parentNode) document.body.removeChild(wrap);
+    hideSync();
+    openPopup("Error", "Image banavva ma problem aavyo.");
+  }
 }
 function resetOutInputs() { const el = document.getElementById("outSearch"); el.value = ""; toggleClearX(el); renderOutstandingTable(); }
 
@@ -923,12 +1092,7 @@ function openUpgradeSection() {
 
   resetUpgradeInputs();
 }
-
-function debouncedUpFilter() {
-  clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(applyUpgradeFilters, 180);
-}
-
+function debouncedUpFilter() { clearTimeout(debounceTimer); debounceTimer = setTimeout(applyUpgradeFilters, 180); }
 function applyUpgradeFilters() {
   const allRows = (APP.raw && APP.raw.upgrade && APP.raw.upgrade.rows) ? APP.raw.upgrade.rows : [];
   const vA = String(document.getElementById("upSearchA").value || "").trim().toLowerCase();
@@ -941,18 +1105,13 @@ function applyUpgradeFilters() {
     const cB = String(r[1] || "").toLowerCase();
     const cC = String(r[2] || "").toLowerCase();
     const cD = String(r[3] || "").toLowerCase();
-
-    return (!vA || cA.includes(vA)) &&
-           (!vB || cB.includes(vB)) &&
-           (!vC || cC.includes(vC)) &&
-           (!vD || cD.includes(vD));
+    return (!vA || cA.includes(vA)) && (!vB || cB.includes(vB)) && (!vC || cC.includes(vC)) && (!vD || cD.includes(vD));
   });
 
   upPage = 1;
-  populateUpgradeLists(filteredUpData); // ફિલ્ટર થયેલા ડેટા મુજબ જ લિસ્ટ અપડેટ થાય
+  populateUpgradeLists(filteredUpData);
   renderUpgradeTable();
 }
-
 function populateUpgradeLists(rows) {
   const sets = [new Set(), new Set(), new Set(), new Set()];
   rows.forEach(r => {
@@ -972,7 +1131,6 @@ function populateUpgradeLists(rows) {
     });
   });
 }
-
 function renderUpgradeTable() {
   const tbody = document.getElementById("upgradeTableBody");
   if (!filteredUpData.length) {
@@ -984,35 +1142,18 @@ function renderUpgradeTable() {
   }
   const start = (upPage - 1) * upPerPage;
   tbody.innerHTML = filteredUpData.slice(start, start + upPerPage).map(r =>
-    `<tr>
-       <td>${r[3] || "-"}</td>
-       <td>${r[0] || "-"}</td>
-       <td>${r[1] || "-"}</td>
-       <td>${r[2] || "-"}</td>
-     </tr>`
+    `<tr><td>${r[3] || "-"}</td><td>${r[0] || "-"}</td><td>${r[1] || "-"}</td><td>${r[2] || "-"}</td></tr>`
   ).join("");
-
   const total = Math.ceil(filteredUpData.length / upPerPage) || 1;
   document.getElementById("pageInfo").innerText = `Page ${upPage} / ${total} (${filteredUpData.length})`;
   document.getElementById("prevBtn").disabled = upPage === 1;
   document.getElementById("nextBtn").disabled = upPage === total;
 }
-
-function changeUpgradePage(dir) {
-  upPage += dir;
-  renderUpgradeTable();
-  document.querySelector("#upgrade-section .table-wrapper").scrollTop = 0;
-}
-
+function changeUpgradePage(dir) { upPage += dir; renderUpgradeTable(); document.querySelector("#upgrade-section .table-wrapper").scrollTop = 0; }
 function resetUpgradeInputs() {
-  ["upSearchA", "upSearchB", "upSearchC", "upSearchD"].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.value = "";
-  });
+  ["upSearchA", "upSearchB", "upSearchC", "upSearchD"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
   filteredUpData = (APP.raw && APP.raw.upgrade && APP.raw.upgrade.rows) ? APP.raw.upgrade.rows : [];
-  upPage = 1;
-  populateUpgradeLists(filteredUpData);
-  renderUpgradeTable();
+  upPage = 1; populateUpgradeLists(filteredUpData); renderUpgradeTable();
 }
 
 // --- 7. TARGET & NPO ---
@@ -1085,7 +1226,6 @@ async function openManageUsers() {
     hideSync(); openPopup("Error", "Server connection failed.");
   }
 }
-
 function renderUsersList() {
   const q = (document.getElementById("userSearchInput").value || "").toLowerCase();
   const box = document.getElementById("usersListContainer");
@@ -1111,12 +1251,10 @@ function renderUsersList() {
     </div>`;
   }).join("");
 }
-
 function editUserById(uid) {
   const u = adminUsersCache.find(x => x.userId === uid);
   if (u) openUserForm(u);
 }
-
 function openUserForm(u) {
   hideAll(); pushNavState("user-form");
   document.getElementById("user-form-section").style.display = "flex";
@@ -1135,7 +1273,6 @@ function openUserForm(u) {
     document.getElementById("p_" + k).checked = !!p[k];
   });
 }
-
 function applyPermPreset(type) {
   const presets = {
     admin: { suggested: 1, activation: 1, dealer: 1, model: 1, risk: 1, target: 1, upgrade: 1, finance: 1, summary: 1 },
@@ -1146,7 +1283,6 @@ function applyPermPreset(type) {
   const set = presets[type];
   Object.keys(set).forEach(k => { document.getElementById("p_" + k).checked = !!set[k]; });
 }
-
 async function submitUserForm() {
   const user = getSavedUser();
   const payloadUser = {
@@ -1187,7 +1323,6 @@ async function submitUserForm() {
     hideSync(); openPopup("Error", "Server connection failed.");
   }
 }
-
 async function quickToggleStatus(targetUserId, newStatus) {
   const user = getSavedUser();
   showSync("Updating Status...", targetUserId);
@@ -1201,7 +1336,6 @@ async function quickToggleStatus(targetUserId, newStatus) {
     else openPopup("Error", res.message);
   } catch (e) { hideSync(); openPopup("Error", "Failed."); }
 }
-
 function quickResetDevice(targetUserId) {
   openConfirmPopup("Reset Device?", `Reset device lock for ${targetUserId}?`, async () => {
     const user = getSavedUser();
