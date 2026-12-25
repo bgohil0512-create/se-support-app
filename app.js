@@ -1073,15 +1073,20 @@ function renderOutstandingTable() {
     let grandTotalOS = 0;
     let total25UpOS = 0;
     const enrichedParties = allParties.map(p => {
+      const enrichedParties = allParties.map(p => {
       const bills = p.bills || [];
       let p25Bal = 0;
       let has25Up = false;
       bills.forEach(b => {
-        if ((Number(b.dueDays) || 0) > 25) {
+        if ((Number(b.dueDays) || 0) >= 25) {
           has25Up = true;
-          p25Bal += Number(b.balAmt) || 0;
+          p25Bal = Number(b.balAmt) || 0; // સીધું Running Balance જ લઈ લેશે (સરવાળો નહીં)
         }
       });
+      grandTotalOS += Number(p.totalBal) || 0;
+      total25UpOS += p25Bal;
+      return Object.assign({}, p, { p25Bal, has25Up });
+    });
       grandTotalOS += Number(p.totalBal) || 0;
       total25UpOS += p25Bal;
       return Object.assign({}, p, { p25Bal, has25Up });
