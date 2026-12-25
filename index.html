@@ -254,6 +254,12 @@
         <div>Code: <span id="dStripCode">-</span></div>
       </div>
       <div id="dealerStatsStrip" class="mini-stats-3" style="display:none;">
+        <div class="input-group" id="dealerModelSearchWrap" style="display:none; margin-top:8px; margin-bottom:0;">
+        <div class="search-wrap">
+          <input type="text" id="dealerModelSearch" placeholder="Search Model in this dealer..." oninput="toggleClearX(this); renderDealerMatrixRows();" autocomplete="off">
+          <button class="clear-x" onclick="clearInput('dealerModelSearch', renderDealerMatrixRows)">×</button>
+        </div>
+      </div>
         <div class="stat-box">
           <div class="s-lbl">Stock Value</div>
           <div class="s-val" id="dStockVal">₹0</div>
@@ -274,8 +280,8 @@
           <tr>
             <th style="width:43%;">Model / DP</th>
             <th style="width:19%; text-align:center;">Stock</th>
-            <th style="width:19%; text-align:center;">MTD Act</th>
-            <th style="width:19%; text-align:center;">40D Act</th>
+            <th id="thMtdAct" class="th-toggle" style="width:19%; text-align:center;" onclick="toggleDealerActFilter('mtd')">MTD Act</th>
+            <th id="th40Act" class="th-toggle" style="width:19%; text-align:center;" onclick="toggleDealerActFilter('40d')">40D Act</th>
           </tr>
         </thead>
         <tbody id="dealerTableBody"></tbody>
