@@ -10,6 +10,7 @@
   <link rel="apple-touch-icon" href="./icon.png">
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 </head>
 <body>
 
@@ -56,7 +57,7 @@
         <div class="summary-label">This Month Act</div>
         <div class="summary-val" id="sumMonthAct">0</div>
       </div>
-      <div class="summary-card alt">
+      <div class="summary-card alt" onclick="openYesterdayActivation()">
         <div class="summary-label">Yesterday Act</div>
         <div class="summary-val" id="sumYestAct">0</div>
       </div>
@@ -181,7 +182,7 @@
     </div>
   </div>
 
-  <!-- ACTIVATION REPORT -->
+  <!-- ACTIVATION REPORT (COMPACT CONTROLS) -->
   <div id="report-section" class="app-section">
     <div class="section-header">
       <h2>Activation Report</h2>
@@ -190,24 +191,29 @@
         <button class="back-btn" onclick="goBackToHome()">Back</button>
       </div>
     </div>
-    <div class="controls">
-      <div class="quick-pills">
-        <button class="q-pill" id="qYesterday" onclick="setActQuickRange('yesterday')">Yesterday</button>
-        <button class="q-pill" id="q7Days" onclick="setActQuickRange('7days')">Last 7 Days</button>
-        <button class="q-pill" id="qMonth" onclick="setActQuickRange('month')">This Month</button>
-      </div>
-      <div class="date-group">
-        <input type="date" id="startDate" onchange="clearQuickPills()">
-        <input type="date" id="endDate" onchange="clearQuickPills()">
-        <button class="go-btn" onclick="applyActFilters()">GO</button>
-      </div>
-      <div class="input-group">
+    <div class="controls compact-controls">
+      <div class="input-group" style="margin-bottom:6px;">
         <div class="search-wrap">
           <input type="text" id="actSearch" oninput="toggleClearX(this); applyActFilters();" placeholder="Search IMEI, Model, Dealer..." autocomplete="off">
           <button class="clear-x" onclick="clearInput('actSearch', applyActFilters)">×</button>
         </div>
+        <button type="button" class="date-toggle-btn" id="actDateToggleBtn" onclick="toggleActDatePanel()">
+          <span class="material-icons" style="font-size:16px;">date_range</span> Date ▾
+        </button>
       </div>
-      <div class="count-box-wrapper">
+      <div id="actDatePanel" class="collapsible-panel">
+        <div class="quick-pills">
+          <button class="q-pill" id="qYesterday" onclick="setActQuickRange('yesterday')">Yesterday</button>
+          <button class="q-pill" id="q7Days" onclick="setActQuickRange('7days')">Last 7 Days</button>
+          <button class="q-pill" id="qMonth" onclick="setActQuickRange('month')">This Month</button>
+        </div>
+        <div class="date-group" style="margin-bottom:0;">
+          <input type="date" id="startDate" onchange="clearQuickPills()">
+          <input type="date" id="endDate" onchange="clearQuickPills()">
+          <button class="go-btn" onclick="applyActFilters(); toggleActDatePanel(false);">GO</button>
+        </div>
+      </div>
+      <div class="count-box-wrapper compact-strip">
         <div class="count-label">Qty: <strong id="actTotalCount">0</strong></div>
         <div class="count-value-box" id="actTotalValue">₹0</div>
       </div>
@@ -309,7 +315,7 @@
     </div>
   </div>
 
-  <!-- OUTSTANDING & RISK -->
+  <!-- OUTSTANDING & RISK (3 TABS + DEALER_OS IMAGE SHARE) -->
   <div id="outstanding-section" class="app-section">
     <div class="section-header">
       <h2>Outstanding & Risk</h2>
@@ -327,8 +333,9 @@
       </div>
       <div class="action-bar">
         <div class="filter-pills">
-          <button id="pillRisk" class="pill-btn risk-active" onclick="setOutFilter('risk')">Risk Only (Neg)</button>
+          <button id="pillRisk" class="pill-btn risk-active" onclick="setOutFilter('risk')">Risk Only</button>
           <button id="pillAll" class="pill-btn" onclick="setOutFilter('all')">All Dealers</button>
+          <button id="pillDos" class="pill-btn" onclick="setOutFilter('dos')">Outstanding</button>
         </div>
         <div id="outCountLabel" style="font-size:12px; font-weight:700; color:var(--text-sec);">0 Dealers</div>
       </div>
@@ -345,6 +352,7 @@
         <tbody id="outTableBody"></tbody>
       </table>
     </div>
+    <div id="dosListContainer" class="user-list" style="display:none;"></div>
   </div>
 
   <!-- UPGRADE MODELS -->
