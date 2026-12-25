@@ -231,7 +231,7 @@
     </div>
   </div>
 
-  <!-- DEALER WISE STOCK (SEARCHABLE COMBO) -->
+  <!-- DEALER WISE STOCK (MATRIX: STOCK + MTD ACT + 40D ACT) -->
   <div id="dealer-section" class="app-section">
     <div class="section-header">
       <h2>Dealer Wise Stock</h2>
@@ -248,6 +248,10 @@
           <span class="material-icons combo-arrow">arrow_drop_down</span>
           <div id="dealerComboList" class="combo-list"></div>
         </div>
+      </div>
+      <div id="dealerCodeStrip" class="dealer-code-strip">
+        <div id="dStripName">Dealer</div>
+        <div>Code: <span id="dStripCode">-</span></div>
       </div>
       <div id="dealerStatsStrip" class="mini-stats-3" style="display:none;">
         <div class="stat-box">
@@ -268,9 +272,10 @@
       <table id="dealerTable">
         <thead>
           <tr>
-            <th>Model / Price</th>
-            <th style="text-align:center;">Qty</th>
-            <th style="text-align:right;">Value</th>
+            <th style="width:43%;">Model / DP</th>
+            <th style="width:19%; text-align:center;">Stock</th>
+            <th style="width:19%; text-align:center;">MTD Act</th>
+            <th style="width:19%; text-align:center;">40D Act</th>
           </tr>
         </thead>
         <tbody id="dealerTableBody"></tbody>
@@ -315,7 +320,7 @@
     </div>
   </div>
 
-  <!-- OUTSTANDING & RISK (3 TABS + DEALER_OS IMAGE SHARE) -->
+  <!-- OUTSTANDING & RISK (3 TABS + DEALER_OS 25+ DAYS HIGH RISK) -->
   <div id="outstanding-section" class="app-section">
     <div class="section-header">
       <h2>Outstanding & Risk</h2>
