@@ -1,4 +1,4 @@
-const CACHE_NAME = "tse-app-v5";
+const CACHE_NAME = "tse-app-v7";
 const ASSETS = [
   "./",
   "./index.html",
