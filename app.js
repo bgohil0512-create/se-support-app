@@ -813,7 +813,11 @@ function resetActInputs() {
   updateActPagination();
 }
 
-// --- 3. DEALER WISE STOCK (MATRIX: STOCK + MTD ACT + 40D ACT) ---
+// --- 3. DEALER WISE STOCK (MATRIX + MODEL SEARCH + HEADER TOGGLE) ---
+let currentDealerMatrix = [];
+let dealerMtdOnly = false;
+let dealer40Only = false;
+
 function openDealerSection() {
   hideAll(); pushNavState("dealer");
   document.getElementById("dealer-section").style.display = "flex";
@@ -827,11 +831,36 @@ function openDealerSection() {
   resetDealerInputs();
 }
 
+function toggleDealerActFilter(type) {
+  if (type === "mtd") {
+    dealerMtdOnly = !dealerMtdOnly;
+    if (dealerMtdOnly) dealer40Only = false;
+  } else if (type === "40d") {
+    dealer40Only = !dealer40Only;
+    if (dealer40Only) dealerMtdOnly = false;
+  }
+  updateDealerHeaderPills();
+  renderDealerMatrixRows();
+}
+
+function updateDealerHeaderPills() {
+  const thMtd = document.getElementById("thMtdAct");
+  const th40 = document.getElementById("th40Act");
+  if (thMtd) {
+    thMtd.classList.toggle("active-filter", dealerMtdOnly);
+    thMtd.innerText = dealerMtdOnly ? "MTD Act ✓" : "MTD Act";
+  }
+  if (th40) {
+    th40.classList.toggle("active-filter", dealer40Only);
+    th40.innerText = dealer40Only ? "40D Act ✓" : "40D Act";
+  }
+}
+
 function filterDealerTable() {
   const d = document.getElementById("dealerInput").value.trim();
-  const tbody = document.getElementById("dealerTableBody");
   const strip = document.getElementById("dealerStatsStrip");
   const codeStrip = document.getElementById("dealerCodeStrip");
+  const searchWrap = document.getElementById("dealerModelSearchWrap");
   if (!d) { resetDealerInputs(); return; }
 
   const dNorm = normKey(d);
@@ -839,12 +868,11 @@ function filterDealerTable() {
   const dCode = info ? info.code : "";
   const dCodeNorm = normKey(dCode);
 
-  // Header Code Strip
   codeStrip.style.display = "flex";
   document.getElementById("dStripName").innerText = d;
   document.getElementById("dStripCode").innerText = dCode || "-";
+  if (searchWrap) searchWrap.style.display = "flex";
 
-  // Stats Strip
   if (info) {
     strip.style.display = "grid";
     document.getElementById("dStockVal").innerText = fmtShortINR(info.stockValue);
@@ -855,7 +883,6 @@ function filterDealerTable() {
     strip.style.display = "none";
   }
 
-  // Build Model-wise Matrix: Stock + This Month Act + Last 40 Days Act
   const matrix = {};
   const addModel = (mName) => {
     const k = normKey(mName);
@@ -867,7 +894,6 @@ function filterDealerTable() {
     return matrix[k];
   };
 
-  // 1. Stock Rows
   const stockRows = (APP.raw && APP.raw.stock && APP.raw.stock.rows) ? APP.raw.stock.rows : [];
   stockRows.forEach(s => {
     const sNameNorm = normKey(s[1]);
@@ -884,7 +910,6 @@ function filterDealerTable() {
     }
   });
 
-  // 2. Activation Rows (This Month + Last 40 Days)
   const now = new Date();
   const curYear = now.getFullYear();
   const curMonth = now.getMonth();
@@ -901,7 +926,6 @@ function filterDealerTable() {
       const isMTD = (dt.getFullYear() === curYear && dt.getMonth() === curMonth);
       const is40 = (ts >= limit40);
       if (!isMTD && !is40) return;
-
       const model = r[3];
       if (!model) return;
       const mObj = addModel(model);
@@ -912,11 +936,30 @@ function filterDealerTable() {
     }
   });
 
-  const list = Object.values(matrix).filter(m => m.stock !== 0 || m.mtdAct > 0 || m.act40 > 0);
-  list.sort((a, b) => a.model.localeCompare(b.model));
+  currentDealerMatrix = Object.values(matrix)
+    .filter(m => m.stock !== 0 || m.mtdAct > 0 || m.act40 > 0)
+    .sort((a, b) => a.model.localeCompare(b.model));
+
+  dealerMtdOnly = false;
+  dealer40Only = false;
+  updateDealerHeaderPills();
+  const ms = document.getElementById("dealerModelSearch");
+  if (ms) { ms.value = ""; toggleClearX(ms); }
+
+  renderDealerMatrixRows();
+}
+
+function renderDealerMatrixRows() {
+  const tbody = document.getElementById("dealerTableBody");
+  const q = (document.getElementById("dealerModelSearch") ? document.getElementById("dealerModelSearch").value : "").trim().toLowerCase();
+
+  let list = currentDealerMatrix.slice();
+  if (q) list = list.filter(m => m.model.toLowerCase().includes(q));
+  if (dealerMtdOnly) list = list.filter(m => m.mtdAct > 0);
+  if (dealer40Only) list = list.filter(m => m.act40 > 0);
 
   if (!list.length) {
-    tbody.innerHTML = emptyHTML("No Stock / Activation Found");
+    tbody.innerHTML = emptyHTML("No Matching Models");
     return;
   }
 
@@ -952,11 +995,18 @@ function filterDealerTable() {
 function resetDealerInputs() {
   const el = document.getElementById("dealerInput");
   if (el) el.value = "";
+  const ms = document.getElementById("dealerModelSearch");
+  if (ms) { ms.value = ""; toggleClearX(ms); }
+  const searchWrap = document.getElementById("dealerModelSearchWrap");
+  if (searchWrap) searchWrap.style.display = "none";
   document.getElementById("dealerStatsStrip").style.display = "none";
   document.getElementById("dealerCodeStrip").style.display = "none";
+  currentDealerMatrix = [];
+  dealerMtdOnly = false;
+  dealer40Only = false;
+  updateDealerHeaderPills();
   document.getElementById("dealerTableBody").innerHTML = startHTML("Search or Select a Dealer");
 }
-
 // --- 4. MODEL WISE STOCK (SEARCHABLE COMBO) ---
 function openModelSection() {
   hideAll(); pushNavState("model");
