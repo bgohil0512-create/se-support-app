@@ -1,5 +1,5 @@
 // ==========================================
-// TSE SUPPORT APP - FINAL MASTER APP.JS
+// TSE SUPPORT APP - FINAL MASTER APP.JS (v7)
 // ==========================================
 const API_URL = "https://script.google.com/macros/s/AKfycby0ARNN_MgSL7IgeNuVsROQP1BD-6S1CbnctXiJC-HbQQCTdUpoaIOujQTy3wW5m8vxPw/exec";
 
@@ -28,6 +28,7 @@ let APP = {
 const COMBO_DATA = { suggDealer: [], dealer: [], model: [] };
 let currentSuggList = [];
 let outFilterMode = "risk";
+let dosSubFilter = "all";
 let filteredActData = [], actPage = 1, actPerPage = 50;
 let filteredUpData = [], upPage = 1, upPerPage = 50;
 let adminUsersCache = [];
@@ -812,44 +813,147 @@ function resetActInputs() {
   updateActPagination();
 }
 
-// --- 3. DEALER WISE STOCK (SEARCHABLE COMBO) ---
+// --- 3. DEALER WISE STOCK (MATRIX: STOCK + MTD ACT + 40D ACT) ---
 function openDealerSection() {
   hideAll(); pushNavState("dealer");
   document.getElementById("dealer-section").style.display = "flex";
   const rows = (APP.raw && APP.raw.stock && APP.raw.stock.rows) ? APP.raw.stock.rows : [];
-  COMBO_DATA.dealer = Array.from(new Set(rows.map(s => s[1]).filter(Boolean))).sort();
+  const names = new Set();
+  rows.forEach(s => { if (s[1]) names.add(s[1]); });
+  if (APP.raw && APP.raw.activation && APP.raw.activation.rows) {
+    APP.raw.activation.rows.forEach(r => { if (r[2]) names.add(String(r[2]).trim()); });
+  }
+  COMBO_DATA.dealer = Array.from(names).filter(Boolean).sort();
   resetDealerInputs();
 }
+
 function filterDealerTable() {
   const d = document.getElementById("dealerInput").value.trim();
   const tbody = document.getElementById("dealerTableBody");
   const strip = document.getElementById("dealerStatsStrip");
+  const codeStrip = document.getElementById("dealerCodeStrip");
   if (!d) { resetDealerInputs(); return; }
-  const rows = APP.raw.stock.rows.filter(s => s[1] === d && Number(s[2]) !== 0).sort((a, b) => (a[3] || "").localeCompare(b[3] || ""));
+
+  const dNorm = normKey(d);
   const info = getDealerByName(d);
+  const dCode = info ? info.code : "";
+  const dCodeNorm = normKey(dCode);
+
+  // Header Code Strip
+  codeStrip.style.display = "flex";
+  document.getElementById("dStripName").innerText = d;
+  document.getElementById("dStripCode").innerText = dCode || "-";
+
+  // Stats Strip
   if (info) {
     strip.style.display = "grid";
     document.getElementById("dStockVal").innerText = fmtShortINR(info.stockValue);
     document.getElementById("dOutVal").innerText = fmtShortINR(info.outstanding);
     document.getElementById("dNetVal").innerText = (info.net > 0 ? "+" : "") + fmtShortINR(info.net);
     document.getElementById("dNetBox").className = "stat-box " + (info.net < 0 ? "danger" : "safe");
-  } else { strip.style.display = "none"; }
-  if (!rows.length) { tbody.innerHTML = emptyHTML("No Stock / Invalid Dealer"); return; }
-  tbody.innerHTML = rows.map(r => {
-    const qty = Number(r[2]) || 0, model = r[3];
-    const price = APP.analytics.modelPriceMap[normKey(model)] || Number(r[4]) || 0;
-    const val = qty * price;
+  } else {
+    strip.style.display = "none";
+  }
+
+  // Build Model-wise Matrix: Stock + This Month Act + Last 40 Days Act
+  const matrix = {};
+  const addModel = (mName) => {
+    const k = normKey(mName);
+    if (!k) return null;
+    if (!matrix[k]) {
+      const price = APP.analytics.modelPriceMap[k] || 0;
+      matrix[k] = { model: String(mName).trim(), price, stock: 0, mtdAct: 0, act40: 0 };
+    }
+    return matrix[k];
+  };
+
+  // 1. Stock Rows
+  const stockRows = (APP.raw && APP.raw.stock && APP.raw.stock.rows) ? APP.raw.stock.rows : [];
+  stockRows.forEach(s => {
+    const sNameNorm = normKey(s[1]);
+    const sCodeNorm = normKey(s[0]);
+    if (sNameNorm === dNorm || (dCodeNorm && sCodeNorm === dCodeNorm)) {
+      const qty = Number(s[2]) || 0;
+      const model = s[3];
+      if (!model) return;
+      const mObj = addModel(model);
+      if (mObj) {
+        mObj.stock += qty;
+        if (!mObj.price && Number(s[4]) > 0) mObj.price = Number(s[4]);
+      }
+    }
+  });
+
+  // 2. Activation Rows (This Month + Last 40 Days)
+  const now = new Date();
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth();
+  const limit40 = Date.now() - (40 * 86400000);
+
+  const actRows = (APP.raw && APP.raw.activation && APP.raw.activation.rows) ? APP.raw.activation.rows : [];
+  actRows.forEach(r => {
+    const aNameNorm = normKey(r[2]);
+    const aCodeNorm = normKey(r[5]);
+    if (aNameNorm === dNorm || (dCodeNorm && aCodeNorm === dCodeNorm)) {
+      const ts = r[4];
+      if (!ts) return;
+      const dt = new Date(ts);
+      const isMTD = (dt.getFullYear() === curYear && dt.getMonth() === curMonth);
+      const is40 = (ts >= limit40);
+      if (!isMTD && !is40) return;
+
+      const model = r[3];
+      if (!model) return;
+      const mObj = addModel(model);
+      if (mObj) {
+        if (isMTD) mObj.mtdAct += 1;
+        if (is40) mObj.act40 += 1;
+      }
+    }
+  });
+
+  const list = Object.values(matrix).filter(m => m.stock !== 0 || m.mtdAct > 0 || m.act40 > 0);
+  list.sort((a, b) => a.model.localeCompare(b.model));
+
+  if (!list.length) {
+    tbody.innerHTML = emptyHTML("No Stock / Activation Found");
+    return;
+  }
+
+  let totStk = 0, totMtd = 0, tot40 = 0;
+  let rowsHtml = list.map(m => {
+    totStk += m.stock;
+    totMtd += m.mtdAct;
+    tot40 += m.act40;
+    const isDead = (m.stock > 0 && m.act40 === 0);
+    const isHot = (m.stock === 0 && m.act40 > 0);
+    const stkColor = isDead ? "color:#dc2626;" : (isHot ? "color:#ea580c;" : "color:var(--text-main);");
     return `<tr>
-      <td><div style="font-weight:600;">${model}</div><div class="sub-text">${price ? fmtINR(price) : "No Price"}</div></td>
-      <td style="text-align:center; font-weight:700;">${qty}</td>
-      <td style="text-align:right; font-weight:700; color:var(--primary);">${val ? fmtShortINR(val) : "-"}</td>
+      <td>
+        <div style="font-weight:700;">${m.model}</div>
+        <div class="sub-text">${m.price ? fmtINR(m.price) : "No Price"}${isDead ? " • <span style='color:#dc2626;'>SLOW</span>" : ""}</div>
+      </td>
+      <td style="text-align:center; font-weight:800; ${stkColor}">${m.stock}</td>
+      <td style="text-align:center; font-weight:700; color:var(--primary);">${m.mtdAct}</td>
+      <td style="text-align:center; font-weight:700; color:#16a34a;">${m.act40}</td>
     </tr>`;
   }).join("");
+
+  rowsHtml += `<tr style="background:var(--surface-alt); font-weight:800;">
+    <td style="color:var(--text-main);">TOTAL (${list.length} Models)</td>
+    <td style="text-align:center; color:var(--text-main);">${totStk}</td>
+    <td style="text-align:center; color:var(--primary);">${totMtd}</td>
+    <td style="text-align:center; color:#16a34a;">${tot40}</td>
+  </tr>`;
+
+  tbody.innerHTML = rowsHtml;
 }
+
 function resetDealerInputs() {
   const el = document.getElementById("dealerInput");
   if (el) el.value = "";
   document.getElementById("dealerStatsStrip").style.display = "none";
+  document.getElementById("dealerCodeStrip").style.display = "none";
   document.getElementById("dealerTableBody").innerHTML = startHTML("Search or Select a Dealer");
 }
 
@@ -885,13 +989,14 @@ function resetModelInputs() {
   document.getElementById("modelTableBody").innerHTML = startHTML("Search or Select Model");
 }
 
-// --- 5. OUTSTANDING & RISK (3 TABS + DEALER_OS IMAGE SHARE) ---
+// --- 5. OUTSTANDING & RISK (3 TABS + DEALER_OS 25+ DAYS HIGH RISK) ---
 function openOutstandingSection() {
   hideAll(); pushNavState("outstanding");
   document.getElementById("outstanding-section").style.display = "flex";
-  outFilterMode = "risk"; updateOutPills(); resetOutInputs();
+  outFilterMode = "risk"; dosSubFilter = "all"; updateOutPills(); resetOutInputs();
 }
 function setOutFilter(mode) { outFilterMode = mode; updateOutPills(); renderOutstandingTable(); }
+function setDosSubFilter(mode) { dosSubFilter = mode; renderOutstandingTable(); }
 function updateOutPills() {
   document.getElementById("pillRisk").className = "pill-btn" + (outFilterMode === "risk" ? " risk-active" : "");
   document.getElementById("pillAll").className = "pill-btn" + (outFilterMode === "all" ? " active" : "");
@@ -912,26 +1017,65 @@ function renderOutstandingTable() {
     if (dosBox) dosBox.style.display = "block";
 
     const dos = (APP.raw && APP.raw.dealerOs) ? APP.raw.dealerOs : { asOnDate: "", parties: [] };
-    let parties = dos.parties || [];
-    if (q) parties = parties.filter(p => p.name.toLowerCase().includes(q));
+    let allParties = dos.parties || [];
+    if (q) allParties = allParties.filter(p => p.name.toLowerCase().includes(q));
 
-    window._currentDosParties = parties;
+    let grandTotalOS = 0;
+    let total25UpOS = 0;
+    const enrichedParties = allParties.map(p => {
+      const bills = p.bills || [];
+      let p25Bal = 0;
+      let has25Up = false;
+      bills.forEach(b => {
+        if ((Number(b.dueDays) || 0) > 25) {
+          has25Up = true;
+          p25Bal += Number(b.balAmt) || 0;
+        }
+      });
+      grandTotalOS += Number(p.totalBal) || 0;
+      total25UpOS += p25Bal;
+      return Object.assign({}, p, { p25Bal, has25Up });
+    });
+
+    const filteredParties = (dosSubFilter === "25up")
+      ? enrichedParties.filter(p => p.has25Up)
+      : enrichedParties;
+
+    window._currentDosParties = filteredParties;
     window._currentDosDate = dos.asOnDate || "";
 
-    document.getElementById("outCountLabel").innerText = `${parties.length} Parties`;
-    if (!parties.length) {
-      dosBox.innerHTML = `<div class="empty-state"><div class="empty-text">No Outstanding Data Found</div></div>`;
+    document.getElementById("outCountLabel").innerText = `${filteredParties.length} Parties`;
+
+    let html = dos.asOnDate ? `<div style="font-size:11.5px; font-weight:700; color:var(--primary); text-align:center; margin-bottom:8px;">${dos.asOnDate}</div>` : "";
+    html += `<div class="dos-summary-grid">
+      <div class="dos-sum-box">
+        <div class="dos-sum-lbl">Total OS</div>
+        <div class="dos-sum-val">${fmtINR(grandTotalOS)}</div>
+      </div>
+      <div class="dos-sum-box risk">
+        <div class="dos-sum-lbl">25+ Days OS</div>
+        <div class="dos-sum-val">${fmtINR(total25UpOS)}</div>
+      </div>
+    </div>`;
+    html += `<div class="dos-sub-pills">
+      <button class="pill-btn ${dosSubFilter === 'all' ? 'active' : ''}" onclick="setDosSubFilter('all')">All OS (${enrichedParties.length})</button>
+      <button class="pill-btn ${dosSubFilter === '25up' ? 'risk-active' : ''}" onclick="setDosSubFilter('25up')">25+ Days High Risk (${enrichedParties.filter(p => p.has25Up).length})</button>
+    </div>`;
+
+    if (!filteredParties.length) {
+      html += `<div class="empty-state"><div class="empty-text">No Outstanding Data Found</div></div>`;
+      dosBox.innerHTML = html;
       return;
     }
 
-    let html = dos.asOnDate ? `<div style="font-size:11.5px; font-weight:700; color:var(--primary); text-align:center; margin-bottom:8px;">${dos.asOnDate}</div>` : "";
-    html += parties.map((p, idx) => {
+    html += filteredParties.map((p, idx) => {
       const billsHtml = (p.bills || []).map(b => {
-        const dueCls = b.dueDays >= 11 ? "dos-due-red" : "";
+        const isHigh = (Number(b.dueDays) || 0) > 25;
+        const dueCls = isHigh ? "dos-due-red" : "";
         return `<div class="dos-bill-row">
           <div>
             <div style="font-weight:700;">${b.billNo} <span style="color:var(--text-sec); font-weight:500;">• ${b.billDate}</span></div>
-            <div class="sub-text ${dueCls}">${b.dueDays} Days</div>
+            <div class="sub-text ${dueCls}">${b.dueDays} Days ${isHigh ? '• HIGH RISK' : ''}</div>
           </div>
           <div style="text-align:right;">
             <div style="font-weight:700;">${fmtINR(b.billAmt)}</div>
@@ -940,11 +1084,12 @@ function renderOutstandingTable() {
         </div>`;
       }).join("");
 
-      return `<div class="dos-card">
+      return `<div class="dos-card ${p.has25Up ? 'high-risk' : ''}">
         <div class="dos-head" onclick="toggleDosCard(${idx})">
           <div>
-            <div class="dos-name">${p.name}</div>
+            <div class="dos-name">${p.name}${p.has25Up ? '<span class="dos-badge">25+ Days</span>' : ''}</div>
             <div class="dos-sub">${p.bills.length} Bill(s) • Max ${p.maxDue} Days ▾</div>
+            ${p.p25Bal > 0 ? `<div style="font-size:11px; color:#dc2626; font-weight:700; margin-top:2px;">25+ Days OS: ${fmtINR(p.p25Bal)}</div>` : ''}
           </div>
           <div class="dos-amt">${fmtINR(p.totalBal)}</div>
         </div>
@@ -1001,7 +1146,7 @@ async function shareDosAsImage(idx) {
     <tr style="border-bottom:1px solid #e2e8f0;">
       <td style="padding:7px 4px; font-weight:700; font-size:11px;">${b.billNo}</td>
       <td style="padding:7px 4px; font-size:11px; color:#475569;">${b.billDate}</td>
-      <td style="padding:7px 4px; font-size:11px; text-align:center; font-weight:800; color:${b.dueDays >= 11 ? '#dc2626' : '#0f172a'};">${b.dueDays}</td>
+      <td style="padding:7px 4px; font-size:11px; text-align:center; font-weight:800; color:${b.dueDays > 25 ? '#dc2626' : '#0f172a'};">${b.dueDays}</td>
       <td style="padding:7px 4px; font-size:11px; text-align:right;">${fmtINR(b.billAmt)}</td>
       <td style="padding:7px 4px; font-size:11px; text-align:right; font-weight:700;">${fmtINR(b.balAmt)}</td>
     </tr>
@@ -1025,6 +1170,11 @@ async function shareDosAsImage(idx) {
       </thead>
       <tbody>${rowsHtml}</tbody>
     </table>
+    ${p.p25Bal > 0 ? `
+    <div style="display:flex; justify-content:space-between; align-items:center; background:#fff7ed; border:1px solid #fed7aa; padding:8px 12px; border-radius:8px; margin-bottom:8px;">
+      <div style="font-size:11.5px; font-weight:700; color:#c2410c;">25+ Days Overdue (High Risk)</div>
+      <div style="font-size:14px; font-weight:800; color:#ea580c;">${fmtINR(p.p25Bal)}</div>
+    </div>` : ""}
     <div style="display:flex; justify-content:space-between; align-items:center; background:#fef2f2; border:1px solid #fecaca; padding:10px 12px; border-radius:8px;">
       <div style="font-size:12px; font-weight:700; color:#991b1b;">Total Outstanding (${p.bills.length} Bills)</div>
       <div style="font-size:17px; font-weight:800; color:#dc2626;">${fmtINR(p.totalBal)}</div>
@@ -1049,7 +1199,7 @@ async function shareDosAsImage(idx) {
           await navigator.share({
             files: [file],
             title: `${p.name} - Outstanding`,
-            text: `*${p.name}*\nTotal Outstanding: ${fmtINR(p.totalBal)}\n${window._currentDosDate}`
+            text: `*${p.name}*\nTotal OS: ${fmtINR(p.totalBal)}${p.p25Bal > 0 ? `\n25+ Days OS: ${fmtINR(p.p25Bal)}` : ""}\n${window._currentDosDate}`
           });
           return;
         } catch (err) {}
