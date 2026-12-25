@@ -29,6 +29,9 @@ const COMBO_DATA = { suggDealer: [], dealer: [], model: [] };
 let currentSuggList = [];
 let outFilterMode = "risk";
 let dosSubFilter = "all";
+let currentDealerMatrix = [];
+let dealerMtdOnly = false;
+let dealer40Only = false;
 let filteredActData = [], actPage = 1, actPerPage = 50;
 let filteredUpData = [], upPage = 1, upPerPage = 50;
 let adminUsersCache = [];
@@ -814,10 +817,6 @@ function resetActInputs() {
 }
 
 // --- 3. DEALER WISE STOCK (MATRIX + MODEL SEARCH + HEADER TOGGLE) ---
-let currentDealerMatrix = [];
-let dealerMtdOnly = false;
-let dealer40Only = false;
-
 function openDealerSection() {
   hideAll(); pushNavState("dealer");
   document.getElementById("dealer-section").style.display = "flex";
@@ -1007,6 +1006,7 @@ function resetDealerInputs() {
   updateDealerHeaderPills();
   document.getElementById("dealerTableBody").innerHTML = startHTML("Search or Select a Dealer");
 }
+
 // --- 4. MODEL WISE STOCK (SEARCHABLE COMBO) ---
 function openModelSection() {
   hideAll(); pushNavState("model");
@@ -1039,7 +1039,7 @@ function resetModelInputs() {
   document.getElementById("modelTableBody").innerHTML = startHTML("Search or Select Model");
 }
 
-// --- 5. OUTSTANDING & RISK (3 TABS + DEALER_OS 25+ DAYS HIGH RISK) ---
+// --- 5. OUTSTANDING & RISK (3 TABS + DEALER_OS 25+ DAYS DIRECT BAL.AMT) ---
 function openOutstandingSection() {
   hideAll(); pushNavState("outstanding");
   document.getElementById("outstanding-section").style.display = "flex";
@@ -1073,7 +1073,6 @@ function renderOutstandingTable() {
     let grandTotalOS = 0;
     let total25UpOS = 0;
     const enrichedParties = allParties.map(p => {
-      const enrichedParties = allParties.map(p => {
       const bills = p.bills || [];
       let p25Bal = 0;
       let has25Up = false;
@@ -1083,10 +1082,6 @@ function renderOutstandingTable() {
           p25Bal = Number(b.balAmt) || 0; // સીધું Running Balance જ લઈ લેશે (સરવાળો નહીં)
         }
       });
-      grandTotalOS += Number(p.totalBal) || 0;
-      total25UpOS += p25Bal;
-      return Object.assign({}, p, { p25Bal, has25Up });
-    });
       grandTotalOS += Number(p.totalBal) || 0;
       total25UpOS += p25Bal;
       return Object.assign({}, p, { p25Bal, has25Up });
@@ -1125,7 +1120,7 @@ function renderOutstandingTable() {
 
     html += filteredParties.map((p, idx) => {
       const billsHtml = (p.bills || []).map(b => {
-        const isHigh = (Number(b.dueDays) || 0) > 25;
+        const isHigh = (Number(b.dueDays) || 0) >= 25;
         const dueCls = isHigh ? "dos-due-red" : "";
         return `<div class="dos-bill-row">
           <div>
@@ -1201,7 +1196,7 @@ async function shareDosAsImage(idx) {
     <tr style="border-bottom:1px solid #e2e8f0;">
       <td style="padding:7px 4px; font-weight:700; font-size:11px;">${b.billNo}</td>
       <td style="padding:7px 4px; font-size:11px; color:#475569;">${b.billDate}</td>
-      <td style="padding:7px 4px; font-size:11px; text-align:center; font-weight:800; color:${b.dueDays > 25 ? '#dc2626' : '#0f172a'};">${b.dueDays}</td>
+      <td style="padding:7px 4px; font-size:11px; text-align:center; font-weight:800; color:${b.dueDays >= 25 ? '#dc2626' : '#0f172a'};">${b.dueDays}</td>
       <td style="padding:7px 4px; font-size:11px; text-align:right;">${fmtINR(b.billAmt)}</td>
       <td style="padding:7px 4px; font-size:11px; text-align:right; font-weight:700;">${fmtINR(b.balAmt)}</td>
     </tr>
