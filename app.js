@@ -899,49 +899,120 @@ function renderOutstandingTable() {
 }
 function resetOutInputs() { const el = document.getElementById("outSearch"); el.value = ""; toggleClearX(el); renderOutstandingTable(); }
 
-// --- 6. UPGRADE MODELS ---
+// --- 6. UPGRADE MODELS (FIXED SEARCH & CASCADING FILTER) ---
 function openUpgradeSection() {
-  hideAll(); pushNavState("upgrade");
+  hideAll();
+  pushNavState("upgrade");
   document.getElementById("upgrade-section").style.display = "flex";
-  const h = APP.raw.upgrade.headers;
-  const mapIdx = [3, 0, 1, 2], ids = ["upSearchD", "upSearchA", "upSearchB", "upSearchC"], lists = ["listD", "listA", "listB", "listC"];
-  document.getElementById("upHeaderTitles").innerHTML = mapIdx.map(i => `<th>${h[i] || "Col"}</th>`).join("");
-  document.getElementById("upHeaderInputs").innerHTML = mapIdx.map((_, i) => `<th><input list="${lists[i]}" id="${ids[i]}" placeholder="Search..." oninput="debouncedUpFilter()" autocomplete="off"></th>`).join("");
+
+  const h = (APP.raw && APP.raw.upgrade && APP.raw.upgrade.headers) ? APP.raw.upgrade.headers : ["Col A", "Col B", "Col C", "Col D"];
+  const mapIdx = [3, 0, 1, 2];
+  const ids = ["upSearchD", "upSearchA", "upSearchB", "upSearchC"];
+  const lists = ["listD", "listA", "listB", "listC"];
+
+  document.getElementById("upHeaderTitles").innerHTML =
+    mapIdx.map(i => `<th>${h[i] || "Col"}</th>`).join("");
+
+  document.getElementById("upHeaderInputs").innerHTML =
+    mapIdx.map((i, idx) =>
+      `<th>
+         <input list="${lists[idx]}" id="${ids[idx]}" placeholder="Search ${h[i] || ''}..."
+                oninput="debouncedUpFilter()" onchange="applyUpgradeFilters()" autocomplete="off">
+       </th>`
+    ).join("");
+
   resetUpgradeInputs();
 }
-function debouncedUpFilter() { clearTimeout(debounceTimer); debounceTimer = setTimeout(applyUpgradeFilters, 250); }
-function applyUpgradeFilters() {
-  const vA = document.getElementById("upSearchA").value.toLowerCase();
-  const vB = document.getElementById("upSearchB").value.toLowerCase();
-  const vC = document.getElementById("upSearchC").value.toLowerCase();
-  const vD = document.getElementById("upSearchD").value.toLowerCase();
-  filteredUpData = APP.raw.upgrade.rows.filter(r =>
-    (!vA || String(r[0]).toLowerCase().includes(vA)) && (!vB || String(r[1]).toLowerCase().includes(vB)) &&
-    (!vC || String(r[2]).toLowerCase().includes(vC)) && (!vD || String(r[3]).toLowerCase().includes(vD))
-  );
-  upPage = 1; renderUpgradeTable();
+
+function debouncedUpFilter() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(applyUpgradeFilters, 180);
 }
+
+function applyUpgradeFilters() {
+  const allRows = (APP.raw && APP.raw.upgrade && APP.raw.upgrade.rows) ? APP.raw.upgrade.rows : [];
+  const vA = String(document.getElementById("upSearchA").value || "").trim().toLowerCase();
+  const vB = String(document.getElementById("upSearchB").value || "").trim().toLowerCase();
+  const vC = String(document.getElementById("upSearchC").value || "").trim().toLowerCase();
+  const vD = String(document.getElementById("upSearchD").value || "").trim().toLowerCase();
+
+  filteredUpData = allRows.filter(r => {
+    const cA = String(r[0] || "").toLowerCase();
+    const cB = String(r[1] || "").toLowerCase();
+    const cC = String(r[2] || "").toLowerCase();
+    const cD = String(r[3] || "").toLowerCase();
+
+    return (!vA || cA.includes(vA)) &&
+           (!vB || cB.includes(vB)) &&
+           (!vC || cC.includes(vC)) &&
+           (!vD || cD.includes(vD));
+  });
+
+  upPage = 1;
+  populateUpgradeLists(filteredUpData); // ફિલ્ટર થયેલા ડેટા મુજબ જ લિસ્ટ અપડેટ થાય
+  renderUpgradeTable();
+}
+
 function populateUpgradeLists(rows) {
   const sets = [new Set(), new Set(), new Set(), new Set()];
-  rows.forEach(r => { for (let i = 0; i < 4; i++) if (r[i]) sets[i].add(r[i]); });
+  rows.forEach(r => {
+    for (let i = 0; i < 4; i++) {
+      const val = String(r[i] || "").trim();
+      if (val) sets[i].add(val);
+    }
+  });
   ["listA", "listB", "listC", "listD"].forEach((id, i) => {
-    document.getElementById(id).innerHTML = Array.from(sets[i]).sort().slice(0, 400).map(v => `<option value="${v}">`).join("");
+    const dl = document.getElementById(id);
+    if (!dl) return;
+    dl.innerHTML = "";
+    Array.from(sets[i]).sort().slice(0, 500).forEach(v => {
+      const opt = document.createElement("option");
+      opt.value = v;
+      dl.appendChild(opt);
+    });
   });
 }
+
 function renderUpgradeTable() {
   const tbody = document.getElementById("upgradeTableBody");
-  if (!filteredUpData.length) { tbody.innerHTML = emptyHTML("No Matches"); document.getElementById("pageInfo").innerText = "0 / 0"; return; }
+  if (!filteredUpData.length) {
+    tbody.innerHTML = emptyHTML("No Matches Found");
+    document.getElementById("pageInfo").innerText = "0 / 0";
+    document.getElementById("prevBtn").disabled = true;
+    document.getElementById("nextBtn").disabled = true;
+    return;
+  }
   const start = (upPage - 1) * upPerPage;
-  tbody.innerHTML = filteredUpData.slice(start, start + upPerPage).map(r => `<tr><td>${r[3]}</td><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+  tbody.innerHTML = filteredUpData.slice(start, start + upPerPage).map(r =>
+    `<tr>
+       <td>${r[3] || "-"}</td>
+       <td>${r[0] || "-"}</td>
+       <td>${r[1] || "-"}</td>
+       <td>${r[2] || "-"}</td>
+     </tr>`
+  ).join("");
+
   const total = Math.ceil(filteredUpData.length / upPerPage) || 1;
-  document.getElementById("pageInfo").innerText = `Page ${upPage} / ${total}`;
+  document.getElementById("pageInfo").innerText = `Page ${upPage} / ${total} (${filteredUpData.length})`;
   document.getElementById("prevBtn").disabled = upPage === 1;
   document.getElementById("nextBtn").disabled = upPage === total;
 }
-function changeUpgradePage(dir) { upPage += dir; renderUpgradeTable(); document.querySelector("#upgrade-section .table-wrapper").scrollTop = 0; }
+
+function changeUpgradePage(dir) {
+  upPage += dir;
+  renderUpgradeTable();
+  document.querySelector("#upgrade-section .table-wrapper").scrollTop = 0;
+}
+
 function resetUpgradeInputs() {
-  ["upSearchA", "upSearchB", "upSearchC", "upSearchD"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
-  filteredUpData = APP.raw.upgrade.rows; upPage = 1; populateUpgradeLists(filteredUpData); renderUpgradeTable();
+  ["upSearchA", "upSearchB", "upSearchC", "upSearchD"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  filteredUpData = (APP.raw && APP.raw.upgrade && APP.raw.upgrade.rows) ? APP.raw.upgrade.rows : [];
+  upPage = 1;
+  populateUpgradeLists(filteredUpData);
+  renderUpgradeTable();
 }
 
 // --- 7. TARGET & NPO ---
