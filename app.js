@@ -1441,6 +1441,7 @@ function renderUsersList() {
         <div>
           <div class="user-name">${u.name}<span class="role-badge ${isAdmin ? 'admin' : ''}">${u.role}</span></div>
           <div class="user-meta">ID: ${u.userId} | PIN: ${u.pin} | Device: ${u.deviceId ? 'Locked' : 'Free'}</div>
+          <div class="user-meta" style="color:var(--primary);">Last Login: ${u.lastLogin || "Never"}</div>
         </div>
         <button class="mini-btn ${isActive ? 'green' : 'red'}" onclick="quickToggleStatus('${u.userId}','${nextStatus}')">${isActive ? 'Active' : 'Blocked'}</button>
       </div>
